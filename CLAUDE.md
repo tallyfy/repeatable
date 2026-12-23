@@ -7,6 +7,11 @@ Tallyfy blueprints via the Tallyfy MCP server. Public repo. MIT license.
 User-facing docs live in README.md; the privacy contract lives in
 PRIVACY.md. This file is for people (and AI sessions) changing the code.
 
+Codex reads this file through the link `AGENTS.md`. The skills in `skills/`
+are part of the plugin and are written for Claude Code, so give them no link
+in `.agents/skills/`. In Codex, `review` would send a user's indexed prompts
+to OpenAI, and PRIVACY.md names Anthropic as the only place they go.
+
 ## Architecture map
 
 ```
