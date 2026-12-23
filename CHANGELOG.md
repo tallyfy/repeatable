@@ -6,6 +6,23 @@ when the `version` field in `.claude-plugin/plugin.json` changes.
 
 ## [Unreleased]
 
+- A `config.json` that can't be read no longer counts as empty. Before, a
+  trailing comma was enough to index the projects in `ignore_projects`, and
+  the next change to a setting wrote the empty list over the file. Now the
+  plugin stops indexing until you correct the file, and finished sessions
+  wait in the queue. `/repeatable:status` and the worker's log say what is
+  wrong, and `config-set` leaves the file alone.
+- `ignore_projects` covers a folder and everything under it, and no folder
+  beside it. A slash at the end and `~` for the home folder now work, and on
+  Windows so do forward slashes and any letter case. If you relied on
+  `/work/app` to cover `/work/app2` as well, add `/work/app2` to the list.
+- If you exclude a project that was already indexed, its clusters, prompts
+  and drafts no longer show. The rows stay in the local database. A session
+  that starts in an excluded project is left out even when it ends in
+  another folder.
+- `PRIVACY.md` now names `/repeatable:status` and `/repeatable:setup` among
+  the commands that show indexed text in your Claude Code session.
+
 - The plugin carries the Tallyfy icon (`.claude-plugin/icon.png`), which the Claude
   directory uses as the listing icon.
 

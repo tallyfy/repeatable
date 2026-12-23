@@ -19,7 +19,12 @@ Show the user a clear picture of the local index and detection state.
    plugin needs Node.js 22.13 or newer on PATH, nothing is being indexed
    until then, and `/repeatable:setup` walks through the fix. Stop here.
 
-3. Otherwise present, in this order, as compact prose or a small table
+3. If the output contains `config_error`, show it word for word. Nothing is
+   indexed until the file it names is corrected. Offer to correct it with
+   the user, and never replace it with a new file, because the list of
+   excluded projects is in it. Stop here.
+
+4. Otherwise present, in this order, as compact prose or a small table
    (no walls of JSON):
    - Index counts: indexed / trivial / ignored / missing / parse_failed
      sessions, and when the worker last ran.
@@ -35,7 +40,7 @@ Show the user a clear picture of the local index and detection state.
    - `pushed`: blueprints already created in Tallyfy, with their
      fingerprints.
 
-4. If the index is empty or tiny, say so honestly: detection needs a few
+5. If the index is empty or tiny, say so honestly: detection needs a few
    days of normal Claude Code use, or the user can index existing history
    now by running a deep scan:
 

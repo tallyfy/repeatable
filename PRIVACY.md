@@ -21,7 +21,7 @@ enforced by code and tests, not just by promises in prose.
 | Data | Destination | When |
 |---|---|---|
 | Approved proposal text (title, steps, form fields, tags) | Your Tallyfy organization, via the Tallyfy MCP server (mcp.tallyfy.com) | Only on your explicit approval of that proposal |
-| Draft conversation content | Anthropic, as part of your own Claude Code session | Only while you run `/repeatable:review` or `/repeatable:import`, under the same terms as all your Claude Code usage |
+| What a Repeatable command shows in your conversation: prompts and drafts, cluster titles (the first 80 characters of a prompt) and project folders | Anthropic, as part of your own Claude Code session | Only while you run `/repeatable:review`, `/repeatable:import`, `/repeatable:status` or `/repeatable:setup`, under the same terms as all your Claude Code usage |
 | Anything else | Nowhere | Never |
 
 The middle row deserves plain words: drafting a proposal happens inside the
@@ -53,8 +53,19 @@ this plugin reads them and does not copy them wholesale.
 
 ## Controls
 
-- **Per-project opt-out**: add a project to `ignore_projects` in the
-  config; its sessions are never indexed.
+- **Per-project opt-out**: add the project's folder to `ignore_projects`
+  in the config. It covers that folder and everything under it. From then
+  on, the index keeps no prompts and no tool names from a session that
+  starts or ends there. It keeps the session id, the folder, the transcript
+  path and the time.
+  - Prompts that were indexed before you added the project stay in the
+    local database until you uninstall. They are no longer shown or used:
+    a cluster with a session from that project is left out of every
+    command. A draft that you saved from several projects at once (only
+    with `cross_project` turned on) keeps its text.
+  - If the config file is there but can't be read, for example because of a
+    trailing comma, the plugin stops indexing until you correct it.
+    `/repeatable:status` tells you.
 - **Per-session opt-out**: sessions with transcript persistence disabled
   (Claude Code's `CLAUDE_CODE_SKIP_PROMPT_HISTORY` or
   `--no-session-persistence`) leave no transcript, so they are invisible

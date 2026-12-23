@@ -26,6 +26,7 @@ const { spawnSync } = require('child_process');
 const paths = require('./paths');
 const configMod = require('./config');
 const dbMod = require('./db');
+const indexer = require('./indexer');
 const redact = require('./redact');
 const normalize = require('./normalize');
 
@@ -56,6 +57,34 @@ function runtimeWarning() {
   }
 }
 
+// Clusters and drafts can hold prompts from before the user excluded a
+// project. They stay in the database but are not shown.
+function fromIgnoredProject(db, c, config) {
+  return dbMod.clusterProjects(db, c.cluster_id).some((project) => indexer.ignored(project, config));
+}
+
+function shownClusters(db, config) {
+  return dbMod.allClusters(db).filter((c) => !fromIgnoredProject(db, c, config));
+}
+
+// The cluster with this fingerprint, or null. Fails when it is not shown.
+function shownCluster(db, fp, config) {
+  const c = dbMod.getClusterByFingerprint(db, fp);
+  if (c && fromIgnoredProject(db, c, config)) {
+    fail('cluster ' + fp + ' has sessions from a project in ignore_projects, so it is not shown');
+  }
+  return c;
+}
+
+// The config, or the message that says why config.json can't be read.
+function readConfig() {
+  try {
+    return { config: configMod.load(), config_error: null };
+  } catch (err) {
+    return { config: null, config_error: err.message };
+  }
+}
+
 function clusterSummary(db, c) {
   return {
     fingerprint: c.fingerprint,
@@ -81,15 +110,14 @@ const commands = {
       fs.rmSync(probe);
       writable = true;
     } catch (_) { writable = false; }
-    out({
+    out(Object.assign({
       node_version: process.version,
       node_sqlite_available: nodeOk,
       node_sqlite_note: nodeOk ? null : dbMod.unavailableReason(),
       data_dir: dataDir,
       data_dir_writable: writable,
-      projects_root: paths.projectsRoot(),
-      config: configMod.load()
-    });
+      projects_root: paths.projectsRoot()
+    }, readConfig()));
   },
 
   status() {
@@ -98,13 +126,20 @@ const commands = {
       out({ ok: false, runtime_warning: warning || dbMod.unavailableReason() });
       return;
     }
+    // Without the list of excluded projects we can't tell what may be shown.
+    const { config, config_error } = readConfig();
+    if (config_error) {
+      out({ ok: false, config_error });
+      return;
+    }
     const db = openDb();
     try {
       const counts = {};
-      for (const row of db.prepare('SELECT status, COUNT(*) AS n FROM sessions GROUP BY status').all()) {
-        counts[row.status] = row.n;
+      for (const row of db.prepare('SELECT status, project, COUNT(*) AS n FROM sessions GROUP BY status, project').all()) {
+        const status = indexer.ignored(row.project, config) ? 'ignored' : row.status;
+        counts[status] = (counts[status] || 0) + row.n;
       }
-      const clusters = dbMod.allClusters(db);
+      const clusters = shownClusters(db, config);
       const parseFailed = counts.parse_failed || 0;
       out({
         ok: true,
@@ -126,9 +161,10 @@ const commands = {
   },
 
   pending() {
+    const config = configMod.load();
     const db = openDb();
     try {
-      const clusters = dbMod.allClusters(db)
+      const clusters = shownClusters(db, config)
         .filter((c) => c.status === 'candidate' || c.status === 'proposed');
       out(clusters.map((c) => clusterSummary(db, c)));
     } finally { db.close(); }
@@ -137,9 +173,10 @@ const commands = {
   cluster() {
     const fp = arg('fingerprint');
     if (!fp) fail('missing --fingerprint');
+    const config = configMod.load();
     const db = openDb();
     try {
-      const c = dbMod.getClusterByFingerprint(db, fp);
+      const c = shownCluster(db, fp, config);
       if (!c) fail('no cluster with fingerprint ' + fp);
       const memberIds = dbMod.memberSessionIds(db, c.cluster_id);
       const members = memberIds.map((id) => {
@@ -224,8 +261,10 @@ const commands = {
   proposal() {
     const fp = arg('fingerprint');
     if (!fp) fail('missing --fingerprint');
+    const config = configMod.load();
     const db = openDb();
     try {
+      shownCluster(db, fp, config);
       const row = db.prepare('SELECT * FROM proposals WHERE fingerprint = ? ORDER BY proposal_id DESC LIMIT 1').get(fp);
       if (!row) fail('no proposal for fingerprint ' + fp);
       out({ fingerprint: fp, source: row.source, status: row.status, created_at: row.created_at, draft: JSON.parse(row.draft_json) });
@@ -275,6 +314,7 @@ const commands = {
 
   run() {
     // Synchronous worker pass (setup backfill and tests use this).
+    configMod.load(); // the worker only logs an unreadable config.json; say it here
     const workerPath = path.join(__dirname, 'worker.js');
     const args = [workerPath];
     if (process.argv.includes('--deep')) args.push('--deep');

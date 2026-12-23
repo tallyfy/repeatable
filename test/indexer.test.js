@@ -81,6 +81,74 @@ test('ignored projects are never indexed for clustering', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+// Which folders an entry of ignore_projects covers. The Windows cases run on
+// every platform, with Node's own Windows path rules.
+const HOME = os.homedir();
+const COVERS = [
+  // [entry, folder of the session, covered?]
+  ['/work/private', '/work/private', true],
+  ['/work/private', '/work/private/sub/deeper', true],
+  ['/work/private/', '/work/private', true],
+  ['/work/private/', '/work/private/sub', true],
+  ['/work//private/', '/work/private', true],
+  ['/work/app', '/work/app2', false],
+  ['/work/app/', '/work/app2', false],
+  ['/work/app', '/work', false],
+  ['/', '/work/app', true],
+  ['~', path.join(HOME, 'anything'), true],
+  ['~/private', path.join(HOME, 'private'), true],
+  ['~/private/', path.join(HOME, 'private', 'sub'), true],
+  ['~/private', path.join(HOME, 'private2'), false],
+  ['~other/private', path.join(HOME, 'private'), false],
+  ['', '/work/app', false]
+];
+const COVERS_WINDOWS = [
+  ['C:\\work\\private', 'C:\\work\\private', true],
+  ['C:\\work\\private', 'C:\\work\\private\\sub', true],
+  ['C:\\work\\private\\', 'C:\\work\\private', true],
+  ['C:/work/private', 'C:\\work\\private\\sub', true],
+  ['c:\\Work\\Private', 'C:\\work\\private', true],
+  ['C:\\work\\app', 'C:\\work\\app2', false],
+  ['C:\\work', 'D:\\work', false],
+  ['C:', 'C:\\work', true],
+  ['C:\\', 'C:\\work', true],
+  ['\\\\server\\share\\private', '\\\\server\\share\\private\\sub', true],
+  ['\\\\server\\share\\app', '\\\\server\\share\\app2', false],
+  ['~\\private', path.win32.join(HOME, 'private', 'sub'), true],
+  ['~/private', path.win32.join(HOME, 'private'), true]
+];
+
+test('an excluded path covers that folder and what is under it, and nothing beside it', () => {
+  for (const [entry, cwd, covered] of COVERS) {
+    assert.strictEqual(indexer.ignored(cwd, { ignore_projects: [entry] }), covered,
+      JSON.stringify(entry) + ' and ' + cwd);
+  }
+  assert.strictEqual(indexer.ignored('/work/b', { ignore_projects: ['/work/a', '/work/b/'] }), true);
+  assert.strictEqual(indexer.ignored(null, { ignore_projects: ['/'] }), false);
+});
+
+test('an excluded Windows path works with either slash and any letter case', () => {
+  for (const [entry, cwd, covered] of COVERS_WINDOWS) {
+    assert.strictEqual(indexer.ignored(cwd, { ignore_projects: [entry] }, path.win32), covered,
+      JSON.stringify(entry) + ' and ' + cwd);
+  }
+});
+
+test('a session that starts in an excluded project is ignored wherever it ends', () => {
+  const dir = tmp();
+  const database = dbMod.open(path.join(dir, 'repeatable.db'));
+  const lines = synth.releaseNotesSession(1, '2026-07-01', '2.14.1', 'CHANGELOG.md', 'stable');
+  const tPath = synth.writeTranscript(dir, 's-moved', lines);
+  const config = Object.assign({}, CONFIG, { ignore_projects: [synth.FAKE_CWD] });
+  const entry = { session_id: 's-moved', transcript_path: tPath, cwd: '/home/tester/elsewhere' };
+  assert.strictEqual(indexer.indexSession(database, entry, config), 'ignored');
+  assert.strictEqual(dbMod.getSession(database, 's-moved').prompts_json, null);
+  // Control: with nothing excluded the same session is indexed.
+  assert.strictEqual(indexer.indexSession(database, entry, CONFIG), 'indexed');
+  database.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('grown transcripts are re-indexed; unchanged ones are not', () => {
   const dir = tmp();
   const database = dbMod.open(path.join(dir, 'repeatable.db'));

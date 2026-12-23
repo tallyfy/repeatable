@@ -127,7 +127,8 @@ plugin's data directory. Everything is tunable:
   repetition counts as a process.
 - `similarity.prompt_jaccard` (default 0.5) and `similarity.tool_sequence`
   (default 0.6): how alike two sessions must be.
-- `ignore_projects`: directories to never index.
+- `ignore_projects`: directories to never index, for example
+  `["~/work/private"]`. Each one covers everything under it.
 - `tallyfy.tags`: tags applied to blueprints this plugin creates
   (default `["repeatable"]`).
 
@@ -166,7 +167,15 @@ Run `/repeatable:status` to see clusters forming, or lower the thresholds
 in setup.
 
 **How do I opt a project out?**
-Add it to `ignore_projects` in the config. To keep a single session out of
+Add its folder to `ignore_projects` in the config. Write the path the way
+`pwd` shows it, or with `~` for your home folder. Symbolic links are not
+followed, and letter case counts except on Windows. In JSON a Windows path
+needs forward slashes or doubled backslashes. Clusters from sessions indexed
+earlier no longer show, and [PRIVACY.md](PRIVACY.md) says what stays in the
+local database. If the config file has a mistake in it, the plugin stops
+indexing until you correct it, and `/repeatable:status` tells you.
+
+To keep a single session out of
 everything (including Claude Code's own history), see Claude Code's
 transcript controls (`CLAUDE_CODE_SKIP_PROMPT_HISTORY`).
 

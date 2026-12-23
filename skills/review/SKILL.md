@@ -21,6 +21,8 @@ Hard rules:
 node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" pending
 ```
 
+If the output is an `error` and no list, show it and stop.
+
 If empty: explain that detection needs at least `min_sessions` similar
 sessions across `min_days` days, suggest `/repeatable:status` to see
 clusters forming, and stop.

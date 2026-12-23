@@ -18,6 +18,7 @@ const db = require('./db');
 const minhash = require('./minhash');
 const toolseq = require('./toolseq');
 const normalize = require('./normalize');
+const indexer = require('./indexer');
 
 const FROZEN_STATUSES = new Set(['candidate', 'proposed', 'pushed', 'dismissed']);
 const STATUS_PRIORITY = { pushed: 5, proposed: 4, dismissed: 3, candidate: 2, forming: 1 };
@@ -283,8 +284,9 @@ function firstPromptStem(sessionRow) {
 }
 
 // One call: recompute groups from the index and reconcile persistence.
+// Sessions indexed before their project was excluded take no part.
 function recluster(database, config) {
-  const rows = db.clusterableSessions(database);
+  const rows = db.clusterableSessions(database).filter((row) => !indexer.ignored(row.project, config));
   const groups = computeGroups(rows, config);
   reconcile(database, groups, config);
   return groups;

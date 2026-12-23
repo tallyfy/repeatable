@@ -155,6 +155,8 @@ function main() {
     }
     try { fs.rmSync(path.join(paths.dataDir(), 'runtime-warning.txt'), { force: true }); } catch (_) { /* ok */ }
 
+    // Throws when config.json is there but can't be read. Then nothing is
+    // indexed, and the queue waits for the run after it is corrected.
     const config = configMod.load();
     database = db.open(paths.dbPath());
 
@@ -168,7 +170,8 @@ function main() {
     db.setMeta(database, 'last_run_kind', deep ? 'deep' : 'queue');
     log('run complete: drained=' + drained + (deepStats ? ' deep=' + deepStats.processed + ' remaining=' + deepStats.remaining : ''));
   } catch (err) {
-    log('worker error: ' + (err && err.stack ? err.stack : String(err)));
+    if (err && err.code === 'REPEATABLE_BAD_CONFIG') log('abort: ' + err.message);
+    else log('worker error: ' + (err && err.stack ? err.stack : String(err)));
   } finally {
     try { if (database) database.close(); } catch (_) { /* ok */ }
     releaseLock();

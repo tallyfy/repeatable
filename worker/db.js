@@ -211,6 +211,15 @@ function memberSessionIds(db, clusterId) {
     .all(clusterId).map((r) => r.session_id);
 }
 
+// The projects a cluster's sessions ran in. More than one only when the
+// user has turned cross_project on.
+function clusterProjects(db, clusterId) {
+  return db.prepare(`
+    SELECT DISTINCT s.project FROM cluster_members m JOIN sessions s ON s.session_id = m.session_id
+    WHERE m.cluster_id = ?
+  `).all(clusterId).map((r) => r.project);
+}
+
 module.exports = {
   available,
   unavailableReason,
@@ -224,5 +233,6 @@ module.exports = {
   clusterableSessions,
   allClusters,
   getClusterByFingerprint,
-  memberSessionIds
+  memberSessionIds,
+  clusterProjects
 };

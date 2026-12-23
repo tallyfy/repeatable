@@ -5,6 +5,7 @@
 // tool names + argument digests, timing, and counts. Nothing else.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const parser = require('./parser');
 const redact = require('./redact');
@@ -24,10 +25,22 @@ function durationSeconds(startedAt, endedAt) {
   return Math.max(0, (b - a) / 1000);
 }
 
-function ignored(cwd, config) {
+// One spelling for a folder path, so that two can be compared: the home
+// folder for a leading ~, and one separator at the end. On Windows either
+// slash works and letter case makes no difference, as in the file system.
+function folderKey(folder, rules) {
+  const full = rules.join(folder.replace(/^~(?=[\\/]|$)/, () => os.homedir()), rules.sep);
+  return rules === path.win32 ? full.toLowerCase() : full;
+}
+
+// Is this folder, or one above it, in ignore_projects? The separator at the
+// end of both keys keeps /work/app from covering /work/app2. rules is the
+// path module, so the tests can try the Windows rules on every platform.
+function ignored(cwd, config, rules = path) {
   const list = (config && config.ignore_projects) || [];
   if (!cwd) return false;
-  return list.some((p) => typeof p === 'string' && p.length > 0 && cwd.startsWith(p));
+  const key = folderKey(cwd, rules);
+  return list.some((p) => p.length > 0 && key.startsWith(folderKey(p, rules)));
 }
 
 // Index one session into the DB. entry: {session_id, transcript_path, cwd}
@@ -59,10 +72,13 @@ function indexSession(database, entry, config) {
   if (!base.cwd && parsed.cwd) {
     base.cwd = parsed.cwd;
     base.project = projectKey(parsed.cwd);
-    if (ignored(parsed.cwd, config)) {
-      db.upsertSession(database, Object.assign({}, base, { status: 'ignored' }));
-      return 'ignored';
-    }
+  }
+
+  // The transcript's cwd is where the session started. It can differ from
+  // the entry's, which is where it ended.
+  if (ignored(parsed.cwd, config)) {
+    db.upsertSession(database, Object.assign({}, base, { status: 'ignored' }));
+    return 'ignored';
   }
 
   if (parsed.status === 'missing' || parsed.status === 'parse_failed') {

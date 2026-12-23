@@ -22,6 +22,9 @@ node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" doctor
 - If `node_sqlite_available` is false: the installed Node is too old;
   same guidance, stop.
 - If `data_dir_writable` is false: report the `data_dir` path and stop.
+- If `config_error` is set: show it word for word, offer to correct the file
+  it names with the user, and run doctor again before you go on. Never
+  replace it with a new file, because the list of excluded projects is in it.
 
 ## Step 2: the privacy summary (print verbatim)
 
@@ -79,7 +82,9 @@ node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" config-set --key min_se
 node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" config-set --key ignore_projects --value '["/path/to/private-project"]'
 ```
 
-Only set what the user changed. Defaults need no writes.
+Only set what the user changed. Defaults need no writes. The value for
+`ignore_projects` replaces the whole list, so include the folders that are
+already in it.
 
 ## Step 5: history backfill (optional, recommended)
 
