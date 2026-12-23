@@ -11,6 +11,10 @@ Codex reads this file through the link `AGENTS.md`, and each skill through
 its link in `.agents/skills/`. When you add a skill, add its link:
 `ln -s ../../skills/<name> .agents/skills/<name>`.
 
+The paths in the skills start with `${CLAUDE_PLUGIN_ROOT}`, which Claude
+Code fills in for an installed plugin. In Codex, put the root of this repo
+in its place before you run a command from a skill.
+
 ## Architecture map
 
 ```
