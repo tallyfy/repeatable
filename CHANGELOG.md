@@ -9,9 +9,11 @@ when the `version` field in `.claude-plugin/plugin.json` changes.
 - `/repeatable:setup` and the other commands now use the same data folder as
   the background worker. Before, they kept a config and an index of their
   own in `~/.claude/plugins/data/repeatable`, so a project that you excluded
-  in setup was still indexed after each session. The first run takes over
-  the config from there. The old index is not merged, and `PRIVACY.md` says
-  how to delete it.
+  in setup was still indexed after each session. If the worker's folder has
+  no `config.json`, the one from there is copied. The old index is not
+  merged, so a process that you dismissed or pushed can show up as new, and
+  earlier drafts don't show. If you indexed your history in setup, run the
+  deep scan again. `PRIVACY.md` says what is in the old folder.
 - A `config.json` that can't be read no longer counts as empty. Before, a
   trailing comma was enough to index the projects in `ignore_projects`, and
   the next change to a setting wrote the empty list over the file. Now the
@@ -27,8 +29,15 @@ when the `version` field in `.claude-plugin/plugin.json` changes.
   `PRIVACY.md` names two limits.
 - A session that moved between folders is left out if any of them is
   excluded. Before, only its last folder counted, and in a deep scan only
-  its first. A deep scan also no longer reads the excluded sessions again
-  each time, so `deep_remaining` gets to zero.
+  its first. Such a session now always belongs to the project it started in.
+- A deep scan reads the sessions that an older version indexed once more, to
+  store all their folders. It no longer reads excluded sessions again each
+  time, so `deep_remaining` gets to zero.
+- `cli.js run` returns an error when another worker is at work or the run
+  failed. Before, it said `ok` although nothing was indexed.
+- When a cluster splits, for example because you excluded a project, each
+  part now gets its own row. Before, the parts could overwrite each other.
+  A dismissal that you make while the worker runs is no longer lost.
 - `PRIVACY.md` now names `/repeatable:status` and `/repeatable:setup` among
   the commands that show indexed text in your Claude Code session.
 

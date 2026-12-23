@@ -101,7 +101,7 @@ test('set() turns down a value that would make the file unreadable', () => {
   });
 });
 
-test('a config.json from the folder of an older version is taken over once', () => {
+test('without a config.json the one from the folder of an older version is copied', () => {
   withDataDir((file, oldFile) => {
     fs.mkdirSync(path.dirname(oldFile), { recursive: true });
     fs.writeFileSync(oldFile, '{"ignore_projects": ["/work/private"]}');

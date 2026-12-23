@@ -39,8 +39,9 @@ Code; deleted on uninstall). For each session it stores only:
   `[REDACTED]` before storage)
 - the sequence of tool names used (for example `Read, Edit, Bash`), plus a
   short one-way digest of tool arguments (a hash, not the arguments)
-- timestamps, the folders the session was in, the path of its transcript,
-  and counts
+- a one-way signature of your prompts, used to compare sessions
+- the session id, the result of indexing it, timestamps, the folders the
+  session was in, the path of its transcript, and counts
 
 It never stores:
 
@@ -64,8 +65,9 @@ this plugin reads them and does not copy them wholesale.
     a cluster with a session from that project is left out of every
     command. There are two limits. An older version of the plugin stored one
     folder for each session, so a session it indexed counts for that folder
-    only. A draft that you saved from several projects at once (only with
-    `cross_project` turned on) keeps its text.
+    only, until a deep scan reads its transcript again. And a draft that you
+    saved keeps its text: if its cluster also has sessions that you did not
+    exclude, the draft shows again after the next run of the worker.
   - If the config file is there but can't be read, for example because of a
     trailing comma, the plugin stops indexing until you correct it.
     `/repeatable:status` tells you.
@@ -77,8 +79,10 @@ this plugin reads them and does not copy them wholesale.
   data directory (index, queue, config). The commands of version 0.1.3 and
   older kept a second config and index in
   `~/.claude/plugins/data/repeatable`. Uninstalling does not remove that
-  folder. If you have it, you can delete it once you have run
-  `/repeatable:status` with a newer version, which takes over the config.
+  folder. Newer versions copy its `config.json` if they have none of their
+  own, and use nothing else from it. Your earlier drafts, and the marks for
+  what you dismissed or pushed, are only there. If you don't need them, you
+  can delete the folder.
 
 ## Enforcement, not promises
 

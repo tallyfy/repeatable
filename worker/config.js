@@ -60,8 +60,8 @@ function isThere(file) {
 }
 
 // The skills of version 0.1.3 and older wrote config.json to the fallback
-// folder, where the background worker never looked. Copy it over once, so
-// that the projects excluded there are excluded.
+// folder, where the background worker never looked. If there is no other
+// config.json, copy that one, so that the projects excluded there count.
 function adoptOldConfig(file) {
   const old = path.join(paths.fallbackDataDir(), path.basename(file));
   if (isThere(file) || !isThere(old)) return;

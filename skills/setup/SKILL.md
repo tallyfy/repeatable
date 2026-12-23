@@ -94,13 +94,20 @@ Offer to index existing session history now (default yes). If accepted:
 node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" run --deep --data-dir "${CLAUDE_PLUGIN_DATA}"
 ```
 
-This is bounded to 500 sessions per run. If the result shows
+If the result has an `error`, show it and stop. The scan is bounded to 500
+sessions per run. If the result shows
 `deep_remaining` above zero, offer to run it again until it reaches zero
 (or let future session-end hooks catch up naturally).
 
 ## Step 6: wrap up
 
-Run the status command and summarize: what is indexed, whether any
-clusters already qualify, and that from now on detection runs by itself
+Run:
+
+```
+node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" status --data-dir "${CLAUDE_PLUGIN_DATA}"
+```
+
+Summarize what is indexed, whether any clusters already qualify, and that
+from now on detection runs by itself
 after every session with no scheduler needed. Point at
 `/repeatable:review` and `/repeatable:status`.

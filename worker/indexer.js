@@ -65,7 +65,14 @@ function indexSession(database, entry, config) {
     transcript_path: entry.transcript_path || null
   };
 
-  if (ignored(entry.cwd, config)) {
+  // A session can move between folders and end more than once. All of its
+  // folders are stored, because one excluded folder is enough to leave the
+  // session out, also when the user excludes it later.
+  const wasInIgnoredProject = () =>
+    db.sessionFolders(database, sessionId).some((folder) => ignored(folder, config));
+
+  if (entry.cwd) db.addSessionFolders(database, sessionId, [entry.cwd]);
+  if (wasInIgnoredProject()) {
     db.upsertSession(database, Object.assign({}, base, { status: 'ignored' }));
     return 'ignored';
   }
@@ -77,16 +84,15 @@ function indexSession(database, entry, config) {
 
   const parsed = parser.parseTranscript(entry.transcript_path);
 
-  // Deep-scan entries have no cwd; the transcript itself carries one.
-  if (!base.cwd && parsed.cwds.length > 0) {
+  // The project is the folder the session started in. The hook only knows
+  // where it ended, and a deep scan knows neither.
+  if (parsed.cwds.length > 0) {
     base.cwd = parsed.cwds[0];
     base.project = projectKey(base.cwd);
   }
 
-  // A session can move between folders. One excluded folder is enough, also
-  // when the user excludes it later, so all of them are stored.
-  db.addSessionFolders(database, sessionId, parsed.cwds);
-  if (parsed.cwds.some((cwd) => ignored(cwd, config))) {
+  db.addSessionFolders(database, sessionId, [base.project, ...parsed.cwds]);
+  if (wasInIgnoredProject()) {
     db.upsertSession(database, Object.assign({}, base, { status: 'ignored' }));
     return 'ignored';
   }
@@ -135,10 +141,11 @@ function indexSession(database, entry, config) {
   return isTrivial ? 'trivial' : 'indexed';
 }
 
-// Should this transcript be (re)indexed? True when unknown or grown.
+// Should this transcript be (re)indexed? True when unknown or grown, and
+// when an older version indexed it, which did not store the folders.
 function needsIndexing(database, sessionId, transcriptPath) {
   const row = db.getSession(database, sessionId);
-  if (!row) return true;
+  if (!row || db.sessionFolders(database, sessionId).length === 0) return true;
   try {
     const size = fs.statSync(transcriptPath).size;
     return size > (row.content_bytes || 0);

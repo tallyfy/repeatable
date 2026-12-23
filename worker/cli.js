@@ -316,6 +316,7 @@ const commands = {
   run() {
     // Synchronous worker pass (setup backfill and tests use this).
     configMod.load(); // the worker only logs an unreadable config.json; say it here
+    const startedAt = new Date().toISOString();
     const workerPath = path.join(__dirname, 'worker.js');
     const args = [workerPath];
     if (process.argv.includes('--deep')) args.push('--deep');
@@ -324,14 +325,20 @@ const commands = {
       env: require('./env').workerEnv(),
       timeout: 10 * 60 * 1000
     });
-    const db = dbMod.available() ? dbMod.open(paths.dbPath()) : null;
+    const db = openDb();
     try {
+      const lastRunAt = dbMod.getMeta(db, 'last_run_at');
+      // The worker exits 0 as well when another one is at work, and after an
+      // error that it could only log. Neither run gets to its end.
+      const ok = res.status === 0 && lastRunAt >= startedAt;
       out({
-        ok: res.status === 0,
-        last_run_at: db ? dbMod.getMeta(db, 'last_run_at') : null,
-        deep_remaining: db ? dbMod.getMeta(db, 'deep_remaining') : null
+        ok,
+        error: ok ? null : 'The run did not finish: another one is at work, or it failed (see logs/worker.log in ' +
+          paths.dataDir() + '). Try again in a minute.',
+        last_run_at: lastRunAt,
+        deep_remaining: dbMod.getMeta(db, 'deep_remaining')
       });
-    } finally { if (db) db.close(); }
+    } finally { db.close(); }
   }
 };
 

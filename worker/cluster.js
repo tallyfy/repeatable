@@ -211,6 +211,7 @@ function reconcile(database, groups, config) {
         if (extra.status === 'forming' || extra.status === 'candidate') {
           database.prepare('DELETE FROM cluster_members WHERE cluster_id = ?').run(extra.cluster_id);
           database.prepare('DELETE FROM clusters WHERE cluster_id = ?').run(extra.cluster_id);
+          membersByCluster.set(extra.cluster_id, new Set());
         }
       }
     }
@@ -263,6 +264,8 @@ function reconcile(database, groups, config) {
       group.dayList[group.dayList.length - 1] || null,
       group.members.length, group.project, title, now, target.cluster_id);
     replaceMembers(database, target.cluster_id, group.members);
+    // Taken: when a cluster splits, the next group gets a row of its own.
+    membersByCluster.set(target.cluster_id, new Set(group.members));
   }
 }
 
@@ -289,7 +292,8 @@ function recluster(database, config) {
   const hidden = indexer.ignoredSessionIds(database, config);
   const rows = db.clusterableSessions(database).filter((row) => !hidden.has(row.session_id));
   const groups = computeGroups(rows, config);
-  reconcile(database, groups, config);
+  // In one step, or a status that the user sets meanwhile could be lost.
+  db.transaction(database, () => reconcile(database, groups, config));
   return groups;
 }
 

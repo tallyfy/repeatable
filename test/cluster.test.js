@@ -142,6 +142,35 @@ test('fingerprint freezes at qualification and survives growth', () => {
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
+test('when a cluster splits, each part gets its own row', () => {
+  const { dataDir, database } = freshEnv();
+  indexFamily(database, dataDir, 'spl', ['2026-07-01', '2026-07-08', '2026-07-15', '2026-07-22'], (i, day) =>
+    synth.releaseNotesSession(i, day, '9.' + i + '.0', 'CHANGELOG.md', 'stable'));
+  const group = (...members) => ({ members, medoidId: members[0], dayList: ['2026-07-01'], qualified: true, project: synth.FAKE_CWD });
+  const rows = () => dbMod.allClusters(database).map((c) => dbMod.memberSessionIds(database, c.cluster_id).sort());
+  cluster.reconcile(database, [group('spl-0', 'spl-1', 'spl-2', 'spl-3')], CONFIG);
+  assert.deepStrictEqual(rows(), [['spl-0', 'spl-1', 'spl-2', 'spl-3']]);
+  cluster.reconcile(database, [group('spl-0', 'spl-1'), group('spl-2', 'spl-3')], CONFIG);
+  assert.deepStrictEqual(rows(), [['spl-0', 'spl-1'], ['spl-2', 'spl-3']]);
+  database.close();
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+test('a recluster that fails halfway changes nothing', () => {
+  const { dataDir, database } = freshEnv();
+  indexFamily(database, dataDir, 'one', ['2026-07-01', '2026-07-08', '2026-07-15'], (i, day) =>
+    synth.releaseNotesSession(i, day, '9.' + i + '.0', 'CHANGELOG.md', 'stable'));
+  database.exec(`CREATE TRIGGER fail BEFORE INSERT ON cluster_members WHEN NEW.session_id = 'one-2'
+    BEGIN SELECT RAISE(ABORT, 'disk trouble'); END`);
+  assert.throws(() => cluster.recluster(database, CONFIG), /disk trouble/);
+  assert.deepStrictEqual(dbMod.allClusters(database), []);
+  database.exec('DROP TRIGGER fail');
+  cluster.recluster(database, CONFIG);
+  assert.strictEqual(dbMod.allClusters(database).length, 1);
+  database.close();
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
 test('dismissed clusters stay tombstoned until membership doubles', () => {
   const { dataDir, database } = freshEnv();
   indexFamily(database, dataDir, 'dis', ['2026-07-01', '2026-07-08', '2026-07-15'], (i, day) =>

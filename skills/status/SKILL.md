@@ -48,7 +48,8 @@ Show the user a clear picture of the local index and detection state.
    node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" run --deep --data-dir "${CLAUDE_PLUGIN_DATA}"
    ```
 
-   The deep scan is bounded (500 sessions per run); if the output shows
+   If the output has an `error`, show it and stop. The deep scan is
+   bounded (500 sessions per run); if the output shows
    `deep_remaining` above zero, offer to run it again to continue.
 
 ## Privacy note

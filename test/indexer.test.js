@@ -156,9 +156,43 @@ test('a session that was in an excluded project at any time is ignored', () => {
     }
     assert.strictEqual(indexer.ignoredSessionIds(database, { ignore_projects: ['/work/other'] }).size, 0);
   }
-  // An older version stored no more than sessions.project, here /work/start.
+  assert.strictEqual(indexer.needsIndexing(database, 's-moved', tPath), false);
+  // An older version stored no more than sessions.project, here /work/start,
+  // so a deep scan reads such a session again.
   database.exec('DELETE FROM session_folders');
   assert.strictEqual(indexer.ignoredSessionIds(database, { ignore_projects: ['/work/start'] }).size, 1);
+  assert.strictEqual(indexer.needsIndexing(database, 's-moved', tPath), true);
+  database.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a folder that only the hook reported still counts when the session goes on elsewhere', () => {
+  const dir = tmp();
+  const database = dbMod.open(path.join(dir, 'repeatable.db'));
+  const tPath = synth.writeTranscript(dir, 's-back',
+    [synth.userLine('Prompt number 1', '2026-07-01', 9, 0, '/work/open')]);
+  const config = Object.assign({}, CONFIG, { ignore_projects: ['/work/private'] });
+  const end = (cwd) => indexer.indexSession(database, { session_id: 's-back', transcript_path: tPath, cwd }, config);
+  assert.strictEqual(end('/work/private'), 'ignored');
+  assert.strictEqual(end('/work/open'), 'ignored');
+  assert.strictEqual(end(null), 'ignored');
+  assert.strictEqual(dbMod.getSession(database, 's-back').prompts_json, null);
+  // Left out before anything looks at the transcript, or this would be 'missing'.
+  const unread = { session_id: 's-unread', transcript_path: null, cwd: '/work/private' };
+  assert.strictEqual(indexer.indexSession(database, unread, config), 'ignored');
+  database.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the project is the first folder, for the hook and for a deep scan', () => {
+  const dir = tmp();
+  const database = dbMod.open(path.join(dir, 'repeatable.db'));
+  const lines = ['/work/app', '/work/app/api'].map((cwd, i) => synth.userLine('Prompt ' + i, '2026-07-01', 9, i * 5, cwd));
+  const tPath = synth.writeTranscript(dir, 's-first', lines);
+  for (const cwd of ['/work/app/api', null]) {
+    indexer.indexSession(database, { session_id: 's-first', transcript_path: tPath, cwd }, CONFIG);
+    assert.strictEqual(dbMod.getSession(database, 's-first').project, '/work/app');
+  }
   database.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });

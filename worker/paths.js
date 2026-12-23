@@ -1,7 +1,8 @@
 'use strict';
 
 // Path resolution for the worker. Honors, in order:
-//   REPEATABLE_DATA_DIR  (set by enqueue.js when spawning the worker, and by tests)
+//   REPEATABLE_DATA_DIR  (set by enqueue.js when spawning the worker, by
+//                         cli.js from --data-dir, and by tests)
 //   CLAUDE_PLUGIN_DATA   (exported by Claude Code to hook processes)
 //   ~/.claude/plugins/data/repeatable  (dev fallback)
 // Claude Code does not give the second one to the commands a skill runs, so
