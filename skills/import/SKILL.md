@@ -35,7 +35,7 @@ in which case proceed with its text.
 ## Step 2: fingerprint
 
 ```
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" fingerprint-text --file <the document>
+node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" fingerprint-text --file <the document> --data-dir "${CLAUDE_PLUGIN_DATA}"
 ```
 
 Use the returned 12-hex value as the proposal fingerprint. Re-importing
@@ -61,7 +61,8 @@ with `source` set to `import`.
 
 ## Step 4: gate, save, review, push
 
-Exactly as `/repeatable:review` steps 4 to 7:
+Exactly as `/repeatable:review` steps 4 to 7. Run each command with the
+`cli.js` path and the `--data-dir` from step 2.
 
 1. Save the draft to `<data_dir>/proposals/<fp>.draft.json`, then
    `save-proposal --fingerprint <fp> --file <path> --source import`

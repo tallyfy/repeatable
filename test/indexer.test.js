@@ -134,17 +134,31 @@ test('an excluded Windows path works with either slash and any letter case', () 
   }
 });
 
-test('a session that starts in an excluded project is ignored wherever it ends', () => {
+test('a session that was in an excluded project at any time is ignored', () => {
   const dir = tmp();
   const database = dbMod.open(path.join(dir, 'repeatable.db'));
-  const lines = synth.releaseNotesSession(1, '2026-07-01', '2.14.1', 'CHANGELOG.md', 'stable');
+  const visited = ['/work/start', '/work/middle', '/work/end'];
+  const lines = visited.map((cwd, i) => synth.userLine('Prompt number ' + i, '2026-07-01', 9, i * 5, cwd));
   const tPath = synth.writeTranscript(dir, 's-moved', lines);
-  const config = Object.assign({}, CONFIG, { ignore_projects: [synth.FAKE_CWD] });
-  const entry = { session_id: 's-moved', transcript_path: tPath, cwd: '/home/tester/elsewhere' };
-  assert.strictEqual(indexer.indexSession(database, entry, config), 'ignored');
-  assert.strictEqual(dbMod.getSession(database, 's-moved').prompts_json, null);
-  // Control: with nothing excluded the same session is indexed.
-  assert.strictEqual(indexer.indexSession(database, entry, CONFIG), 'indexed');
+  // The session-end hook knows the last folder, a deep scan knows none.
+  for (const cwd of ['/work/end', null]) {
+    const entry = { session_id: 's-moved', transcript_path: tPath, cwd };
+    for (const folder of visited) {
+      const config = Object.assign({}, CONFIG, { ignore_projects: [folder] });
+      assert.strictEqual(indexer.indexSession(database, entry, config), 'ignored', cwd + ' ' + folder);
+      assert.strictEqual(dbMod.getSession(database, 's-moved').prompts_json, null);
+    }
+    // Control: with nothing excluded the same session is indexed, and it is
+    // still found when one of its folders is excluded later.
+    assert.strictEqual(indexer.indexSession(database, entry, CONFIG), 'indexed');
+    for (const folder of visited) {
+      assert.deepStrictEqual([...indexer.ignoredSessionIds(database, { ignore_projects: [folder] })], ['s-moved']);
+    }
+    assert.strictEqual(indexer.ignoredSessionIds(database, { ignore_projects: ['/work/other'] }).size, 0);
+  }
+  // An older version stored no more than sessions.project, here /work/start.
+  database.exec('DELETE FROM session_folders');
+  assert.strictEqual(indexer.ignoredSessionIds(database, { ignore_projects: ['/work/start'] }).size, 1);
   database.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });

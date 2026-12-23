@@ -56,9 +56,10 @@ and `required` (boolean; there is no default).
    title and description in order, then each field label and type in
    order, joined with newlines; take the full hex. (Run it locally, for
    example with `node -e` and `crypto`.)
-7. Bookkeeping:
+7. Bookkeeping. Claude Code does not fill in the two `${...}` paths in this
+   file, so take both from a command in the skill:
    ```
-   node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" mark --fingerprint <fp> --status pushed --blueprint-id <id> --checksum <sha256>
+   node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" mark --fingerprint <fp> --status pushed --blueprint-id <id> --checksum <sha256> --data-dir "${CLAUDE_PLUGIN_DATA}"
    ```
 8. Show the user the blueprint link from the tool response.
 

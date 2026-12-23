@@ -6,6 +6,12 @@ when the `version` field in `.claude-plugin/plugin.json` changes.
 
 ## [Unreleased]
 
+- `/repeatable:setup` and the other commands now use the same data folder as
+  the background worker. Before, they kept a config and an index of their
+  own in `~/.claude/plugins/data/repeatable`, so a project that you excluded
+  in setup was still indexed after each session. The first run takes over
+  the config from there. The old index is not merged, and `PRIVACY.md` says
+  how to delete it.
 - A `config.json` that can't be read no longer counts as empty. Before, a
   trailing comma was enough to index the projects in `ignore_projects`, and
   the next change to a setting wrote the empty list over the file. Now the
@@ -17,9 +23,12 @@ when the `version` field in `.claude-plugin/plugin.json` changes.
   Windows so do forward slashes and any letter case. If you relied on
   `/work/app` to cover `/work/app2` as well, add `/work/app2` to the list.
 - If you exclude a project that was already indexed, its clusters, prompts
-  and drafts no longer show. The rows stay in the local database. A session
-  that starts in an excluded project is left out even when it ends in
-  another folder.
+  and drafts no longer show. The rows stay in the local database.
+  `PRIVACY.md` names two limits.
+- A session that moved between folders is left out if any of them is
+  excluded. Before, only its last folder counted, and in a deep scan only
+  its first. A deep scan also no longer reads the excluded sessions again
+  each time, so `deep_remaining` gets to zero.
 - `PRIVACY.md` now names `/repeatable:status` and `/repeatable:setup` among
   the commands that show indexed text in your Claude Code session.
 

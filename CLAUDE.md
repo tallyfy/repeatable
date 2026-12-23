@@ -71,8 +71,8 @@ the blueprint summary for recovery).
    containing tokens. Run a secret scan before every push.
 8. `ignore_projects` must hold. `worker/config.js` throws when `config.json`
    is there but can't be read; never catch that and go on with the defaults.
-   A command that prints clusters, prompts or drafts takes them through
-   `shownClusters` or `shownCluster` in `worker/cli.js`.
+   Code that shows or compares stored sessions first leaves out the ones
+   from `ignoredSessionIds` in `worker/indexer.js`.
 
 ## Why node:sqlite (and not better-sqlite3)
 

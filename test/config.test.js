@@ -11,14 +11,18 @@ const path = require('path');
 
 const configMod = require('../worker/config');
 
-// Runs fn with a fresh data directory, and gives it the path of config.json.
+// Runs fn with a fresh data directory, and gives it the path of config.json
+// and of the one that an older version would have written.
 function withDataDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rpt-config-'));
   process.env.REPEATABLE_DATA_DIR = dir;
+  process.env.CLAUDE_CONFIG_DIR = path.join(dir, 'claude');
   try {
-    fn(path.join(dir, 'config.json'));
+    fn(path.join(dir, 'config.json'),
+      path.join(dir, 'claude', 'plugins', 'data', 'repeatable', 'config.json'));
   } finally {
     delete process.env.REPEATABLE_DATA_DIR;
+    delete process.env.CLAUDE_CONFIG_DIR;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -94,5 +98,26 @@ test('set() turns down a value that would make the file unreadable', () => {
     const config = configMod.load();
     assert.deepStrictEqual(config.ignore_projects, ['/work/private']);
     assert.strictEqual(config.min_sessions, 4);
+  });
+});
+
+test('a config.json from the folder of an older version is taken over once', () => {
+  withDataDir((file, oldFile) => {
+    fs.mkdirSync(path.dirname(oldFile), { recursive: true });
+    fs.writeFileSync(oldFile, '{"ignore_projects": ["/work/private"]}');
+    assert.deepStrictEqual(configMod.load().ignore_projects, ['/work/private']);
+    // From now on the new file counts, and the old one is left as it is.
+    configMod.set('ignore_projects', '["/work/other"]');
+    assert.deepStrictEqual(configMod.load().ignore_projects, ['/work/other']);
+    assert.strictEqual(fs.readFileSync(oldFile, 'utf8'), '{"ignore_projects": ["/work/private"]}');
+  });
+});
+
+test('an unreadable config.json of an older version stops load() too', () => {
+  withDataDir((file, oldFile) => {
+    fs.mkdirSync(path.dirname(oldFile), { recursive: true });
+    fs.writeFileSync(oldFile, '{"ignore_projects": ["/work/private",]}');
+    assert.throws(() => configMod.load(), BAD_CONFIG);
+    assert.throws(() => configMod.load(), BAD_CONFIG);
   });
 });

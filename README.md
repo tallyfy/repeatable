@@ -167,13 +167,15 @@ Run `/repeatable:status` to see clusters forming, or lower the thresholds
 in setup.
 
 **How do I opt a project out?**
-Add its folder to `ignore_projects` in the config. Write the path the way
-`pwd` shows it, or with `~` for your home folder. Symbolic links are not
-followed, and letter case counts except on Windows. In JSON a Windows path
-needs forward slashes or doubled backslashes. Clusters from sessions indexed
+Add its folder to `ignore_projects` in the config, as a full path or with
+`~` for your home folder. Symbolic links are not followed, so give the real
+path (`pwd -P` shows it). Letter case counts except on Windows. In JSON a
+Windows path needs forward slashes or doubled backslashes. A session that
+was in that folder at any time is left out. Clusters from sessions indexed
 earlier no longer show, and [PRIVACY.md](PRIVACY.md) says what stays in the
-local database. If the config file has a mistake in it, the plugin stops
-indexing until you correct it, and `/repeatable:status` tells you.
+local database. If the config file can't be read, for example because of a
+trailing comma, the plugin stops indexing until you correct it, and
+`/repeatable:status` tells you.
 
 To keep a single session out of
 everything (including Claude Code's own history), see Claude Code's

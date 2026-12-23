@@ -286,7 +286,8 @@ function firstPromptStem(sessionRow) {
 // One call: recompute groups from the index and reconcile persistence.
 // Sessions indexed before their project was excluded take no part.
 function recluster(database, config) {
-  const rows = db.clusterableSessions(database).filter((row) => !indexer.ignored(row.project, config));
+  const hidden = indexer.ignoredSessionIds(database, config);
+  const rows = db.clusterableSessions(database).filter((row) => !hidden.has(row.session_id));
   const groups = computeGroups(rows, config);
   reconcile(database, groups, config);
   return groups;

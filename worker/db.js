@@ -118,6 +118,11 @@ function migrate(db) {
       minhash_json TEXT,
       indexed_at TEXT
     );
+    CREATE TABLE IF NOT EXISTS session_folders (
+      session_id TEXT,
+      folder TEXT,
+      PRIMARY KEY (session_id, folder)
+    );
     CREATE TABLE IF NOT EXISTS clusters (
       cluster_id INTEGER PRIMARY KEY AUTOINCREMENT,
       fingerprint TEXT UNIQUE,
@@ -211,13 +216,18 @@ function memberSessionIds(db, clusterId) {
     .all(clusterId).map((r) => r.session_id);
 }
 
-// The projects a cluster's sessions ran in. More than one only when the
-// user has turned cross_project on.
-function clusterProjects(db, clusterId) {
+function addSessionFolders(db, sessionId, folders) {
+  const ins = db.prepare('INSERT OR IGNORE INTO session_folders (session_id, folder) VALUES (?, ?)');
+  for (const folder of folders) ins.run(sessionId, folder);
+}
+
+// One row for each session and folder it was in. sessions.project is one of
+// them, and the only one an older version stored.
+function allSessionFolders(db) {
   return db.prepare(`
-    SELECT DISTINCT s.project FROM cluster_members m JOIN sessions s ON s.session_id = m.session_id
-    WHERE m.cluster_id = ?
-  `).all(clusterId).map((r) => r.project);
+    SELECT session_id, folder FROM session_folders
+    UNION SELECT session_id, project FROM sessions
+  `).all();
 }
 
 module.exports = {
@@ -234,5 +244,6 @@ module.exports = {
   allClusters,
   getClusterByFingerprint,
   memberSessionIds,
-  clusterProjects
+  addSessionFolders,
+  allSessionFolders
 };

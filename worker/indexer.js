@@ -43,6 +43,15 @@ function ignored(cwd, config, rules = path) {
   return list.some((p) => p.length > 0 && key.startsWith(folderKey(p, rules)));
 }
 
+// The ids of the stored sessions that were in an excluded project. They can
+// hold prompts from before the user excluded it, so whatever shows or
+// compares sessions leaves these out.
+function ignoredSessionIds(database, config) {
+  return new Set(db.allSessionFolders(database)
+    .filter((row) => ignored(row.folder, config))
+    .map((row) => row.session_id));
+}
+
 // Index one session into the DB. entry: {session_id, transcript_path, cwd}
 // Returns the stored status.
 function indexSession(database, entry, config) {
@@ -69,14 +78,15 @@ function indexSession(database, entry, config) {
   const parsed = parser.parseTranscript(entry.transcript_path);
 
   // Deep-scan entries have no cwd; the transcript itself carries one.
-  if (!base.cwd && parsed.cwd) {
-    base.cwd = parsed.cwd;
-    base.project = projectKey(parsed.cwd);
+  if (!base.cwd && parsed.cwds.length > 0) {
+    base.cwd = parsed.cwds[0];
+    base.project = projectKey(base.cwd);
   }
 
-  // The transcript's cwd is where the session started. It can differ from
-  // the entry's, which is where it ended.
-  if (ignored(parsed.cwd, config)) {
+  // A session can move between folders. One excluded folder is enough, also
+  // when the user excludes it later, so all of them are stored.
+  db.addSessionFolders(database, sessionId, parsed.cwds);
+  if (parsed.cwds.some((cwd) => ignored(cwd, config))) {
     db.upsertSession(database, Object.assign({}, base, { status: 'ignored' }));
     return 'ignored';
   }
@@ -176,4 +186,4 @@ function discoverTranscripts(projectsRoot) {
   return found;
 }
 
-module.exports = { indexSession, needsIndexing, discoverTranscripts, ignored, projectKey };
+module.exports = { indexSession, needsIndexing, discoverTranscripts, ignored, ignoredSessionIds, projectKey };

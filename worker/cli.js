@@ -17,6 +17,8 @@
 //   node worker/cli.js config-get
 //   node worker/cli.js config-set --key <dot.path> --value <json-or-string>
 //   node worker/cli.js run [--deep]      (synchronous drain/sweep + cluster)
+//
+// Each takes --data-dir <folder>, the plugin's data folder (see paths.js).
 
 const fs = require('fs');
 const path = require('path');
@@ -57,20 +59,18 @@ function runtimeWarning() {
   }
 }
 
-// Clusters and drafts can hold prompts from before the user excluded a
-// project. They stay in the database but are not shown.
-function fromIgnoredProject(db, c, config) {
-  return dbMod.clusterProjects(db, c.cluster_id).some((project) => indexer.ignored(project, config));
-}
-
+// The clusters without a session from an excluded project. The others stay
+// in the database but are not shown, and neither are their drafts.
 function shownClusters(db, config) {
-  return dbMod.allClusters(db).filter((c) => !fromIgnoredProject(db, c, config));
+  const hidden = indexer.ignoredSessionIds(db, config);
+  return dbMod.allClusters(db)
+    .filter((c) => !dbMod.memberSessionIds(db, c.cluster_id).some((id) => hidden.has(id)));
 }
 
 // The cluster with this fingerprint, or null. Fails when it is not shown.
 function shownCluster(db, fp, config) {
   const c = dbMod.getClusterByFingerprint(db, fp);
-  if (c && fromIgnoredProject(db, c, config)) {
+  if (c && !shownClusters(db, config).some((shown) => shown.cluster_id === c.cluster_id)) {
     fail('cluster ' + fp + ' has sessions from a project in ignore_projects, so it is not shown');
   }
   return c;
@@ -135,9 +135,10 @@ const commands = {
     const db = openDb();
     try {
       const counts = {};
-      for (const row of db.prepare('SELECT status, project, COUNT(*) AS n FROM sessions GROUP BY status, project').all()) {
-        const status = indexer.ignored(row.project, config) ? 'ignored' : row.status;
-        counts[status] = (counts[status] || 0) + row.n;
+      const hidden = indexer.ignoredSessionIds(db, config);
+      for (const row of db.prepare('SELECT session_id, status FROM sessions').all()) {
+        const status = hidden.has(row.session_id) ? 'ignored' : row.status;
+        counts[status] = (counts[status] || 0) + 1;
       }
       const clusters = shownClusters(db, config);
       const parseFailed = counts.parse_failed || 0;
@@ -338,6 +339,11 @@ function main() {
   const cmd = process.argv[2];
   if (!cmd || !commands[cmd]) {
     fail('usage: cli.js <' + Object.keys(commands).join('|') + '> [--flags]');
+  }
+  if (process.argv.includes('--data-dir')) {
+    const dataDir = arg('data-dir');
+    if (!dataDir) fail('--data-dir is empty, give it the data folder of the plugin');
+    process.env.REPEATABLE_DATA_DIR = dataDir;
   }
   try {
     commands[cmd]();

@@ -107,10 +107,16 @@ function drainQueue(database, config) {
 function deepSweep(database, config) {
   const root = paths.projectsRoot();
   const found = indexer.discoverTranscripts(root);
+  // What is left to do. Sessions known to be from an excluded project are
+  // not, or they would use up every batch.
+  const todo = () => {
+    const hidden = indexer.ignoredSessionIds(database, config);
+    return found.filter((t) => !hidden.has(t.session_id) &&
+      indexer.needsIndexing(database, t.session_id, t.transcript_path));
+  };
   let processed = 0;
-  for (const t of found) {
+  for (const t of todo()) {
     if (processed >= DEEP_BATCH) break;
-    if (!indexer.needsIndexing(database, t.session_id, t.transcript_path)) continue;
     try {
       const status = indexer.indexSession(database, {
         session_id: t.session_id,
@@ -123,7 +129,7 @@ function deepSweep(database, config) {
       log('deep index error ' + t.session_id + ': ' + (err && err.message));
     }
   }
-  const remaining = found.filter((t) => indexer.needsIndexing(database, t.session_id, t.transcript_path)).length;
+  const remaining = todo().length;
   db.setMeta(database, 'deep_last_run', new Date().toISOString());
   db.setMeta(database, 'deep_remaining', String(remaining));
   return { processed, remaining };

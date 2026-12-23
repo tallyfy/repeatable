@@ -12,7 +12,7 @@ Show the user a clear picture of the local index and detection state.
 1. Run:
 
    ```
-   node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" status
+   node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" status --data-dir "${CLAUDE_PLUGIN_DATA}"
    ```
 
 2. If the output contains `runtime_warning`, explain it plainly: the
@@ -45,7 +45,7 @@ Show the user a clear picture of the local index and detection state.
    now by running a deep scan:
 
    ```
-   node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" run --deep
+   node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" run --deep --data-dir "${CLAUDE_PLUGIN_DATA}"
    ```
 
    The deep scan is bounded (500 sessions per run); if the output shows

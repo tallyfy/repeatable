@@ -18,7 +18,9 @@ const CLI = path.join(__dirname, '..', 'worker', 'cli.js');
 function env(dataDir, projectsRoot) {
   return workerEnv({
     REPEATABLE_DATA_DIR: dataDir,
-    REPEATABLE_PROJECTS_ROOT: projectsRoot || path.join(dataDir, 'no-projects')
+    REPEATABLE_PROJECTS_ROOT: projectsRoot || path.join(dataDir, 'no-projects'),
+    // Keeps the tests off the config of a real installation.
+    CLAUDE_CONFIG_DIR: path.join(dataDir, 'claude')
   });
 }
 
@@ -116,7 +118,8 @@ test('enqueue-spawned worker survives its parent exiting (the #41577 answer)',
   const parent = spawn(process.execPath, [ENQUEUE], {
     env: workerEnv({
       REPEATABLE_DATA_DIR: dir,
-      REPEATABLE_PROJECTS_ROOT: path.join(dir, 'no-projects')
+      REPEATABLE_PROJECTS_ROOT: path.join(dir, 'no-projects'),
+      CLAUDE_CONFIG_DIR: path.join(dir, 'claude')
     }),
     stdio: ['pipe', 'ignore', 'ignore']
   });
@@ -302,5 +305,54 @@ test('a cluster across projects goes on without the sessions of an excluded one'
   assert.deepStrictEqual(
     cli(dir, 'cluster', '--fingerprint', after[0].fingerprint).out.members.map((m) => m.session_id),
     ['a-open-0', 'a-open-1', 'a-open-2']);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a deep sweep leaves out excluded projects and comes to an end', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rpt-worker-'));
+  const projects = path.join(dir, 'projects');
+  // One session per folder, and one that started in the open project and
+  // ended in the excluded one, which the session-end hook has seen.
+  const visits = { open: ['/work/open'], hidden: ['/work/private'], moved: ['/work/open', '/work/private'] };
+  for (const [id, cwds] of Object.entries(visits)) {
+    synth.writeTranscript(path.join(projects, id), id,
+      cwds.map((cwd, i) => synth.userLine('Prompt number ' + i, '2026-07-01', 9, i * 5, cwd)));
+  }
+  enqueueSession(dir, 'moved', path.join(projects, 'moved', 'moved.jsonl'), '/work/private');
+  const deepRun = () => {
+    const res = spawnSync(process.execPath, [WORKER, '--deep'], { env: env(dir, projects), encoding: 'utf8', timeout: 60000 });
+    assert.strictEqual(res.status, 0);
+    const status = cli(dir, 'status').out;
+    const database = dbMod.open(path.join(dir, 'repeatable.db'));
+    const withPrompts = database.prepare('SELECT session_id FROM sessions WHERE prompts_json IS NOT NULL ORDER BY session_id').all();
+    database.close();
+    return { remaining: status.deep_remaining, withPrompts: withPrompts.map((r) => r.session_id) };
+  };
+
+  writeConfig(dir, { ignore_projects: ['/work/private'] });
+  assert.deepStrictEqual(deepRun(), { remaining: '0', withPrompts: ['open'] });
+  // Off the list again, the next sweep indexes the others as well.
+  writeConfig(dir, {});
+  assert.deepStrictEqual(deepRun(), { remaining: '0', withPrompts: ['hidden', 'moved', 'open'] });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('--data-dir decides which config and index a command uses', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rpt-worker-'));
+  const plugin = path.join(dir, 'plugin-data');
+  enqueueFamily(plugin, 'flag-', synth.FAKE_CWD);
+  // The environment points elsewhere, as it does for a command that a skill runs.
+  const elsewhere = path.join(dir, 'elsewhere');
+  const flag = ['--data-dir', plugin];
+  cli(elsewhere, 'config-set', '--key', 'ignore_projects', '--value', JSON.stringify([synth.FAKE_CWD]), ...flag);
+  assert.strictEqual(cli(elsewhere, 'run', ...flag).out.ok, true);
+  assert.deepStrictEqual(cli(elsewhere, 'status', ...flag).out.sessions, { ignored: 3 });
+  assert.strictEqual(fs.existsSync(elsewhere), false);
+  // An empty value is an error, not a reason to use another folder.
+  for (const empty of [['--data-dir', ''], ['--data-dir']]) {
+    const res = cli(elsewhere, 'status', ...empty);
+    assert.strictEqual(res.code, 2);
+    assert.match(res.out.error, /--data-dir/);
+  }
   fs.rmSync(dir, { recursive: true, force: true });
 });

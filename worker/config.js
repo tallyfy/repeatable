@@ -54,6 +54,21 @@ function problemIn(user) {
   return null;
 }
 
+// lstat sees a link whose target is gone, which counts as there.
+function isThere(file) {
+  return fs.lstatSync(file, { throwIfNoEntry: false }) !== undefined;
+}
+
+// The skills of version 0.1.3 and older wrote config.json to the fallback
+// folder, where the background worker never looked. Copy it over once, so
+// that the projects excluded there are excluded.
+function adoptOldConfig(file) {
+  const old = path.join(paths.fallbackDataDir(), path.basename(file));
+  if (isThere(file) || !isThere(old)) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.copyFileSync(old, file, fs.constants.COPYFILE_EXCL);
+}
+
 // No config.json means the defaults. One that is there but can't be read
 // throws: the list of projects the user excluded is in it, so going on
 // without it would index what they asked to leave out.
@@ -62,8 +77,8 @@ function load() {
   let user = {};
   let problem = null;
   try {
-    // lstat sees a link whose target is gone, which counts as there.
-    if (fs.lstatSync(file, { throwIfNoEntry: false })) {
+    adoptOldConfig(file);
+    if (isThere(file)) {
       user = JSON.parse(fs.readFileSync(file, 'utf8'));
       problem = problemIn(user);
     }
