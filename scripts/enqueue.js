@@ -85,9 +85,9 @@ function main() {
 
       const queueDir = path.join(base, 'queue');
       fs.mkdirSync(queueDir, { recursive: true });
-      // Last write wins: a session can end more than once (clear/resume);
-      // the worker upserts by session_id anyway.
-      fs.writeFileSync(path.join(queueDir, safeId + '.json'), JSON.stringify(entry));
+      // One file for each end: a session can end more than once (clear/resume)
+      // and in different folders, and the worker has to see each folder.
+      fs.writeFileSync(path.join(queueDir, safeId + '-' + Date.now() + '.json'), JSON.stringify(entry));
 
       if (process.env.REPEATABLE_NO_SPAWN !== '1') {
         const workerPath = path.join(__dirname, '..', 'worker', 'worker.js');

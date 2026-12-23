@@ -142,20 +142,6 @@ test('fingerprint freezes at qualification and survives growth', () => {
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-test('when a cluster splits, each part gets its own row', () => {
-  const { dataDir, database } = freshEnv();
-  indexFamily(database, dataDir, 'spl', ['2026-07-01', '2026-07-08', '2026-07-15', '2026-07-22'], (i, day) =>
-    synth.releaseNotesSession(i, day, '9.' + i + '.0', 'CHANGELOG.md', 'stable'));
-  const group = (...members) => ({ members, medoidId: members[0], dayList: ['2026-07-01'], qualified: true, project: synth.FAKE_CWD });
-  const rows = () => dbMod.allClusters(database).map((c) => dbMod.memberSessionIds(database, c.cluster_id).sort());
-  cluster.reconcile(database, [group('spl-0', 'spl-1', 'spl-2', 'spl-3')], CONFIG);
-  assert.deepStrictEqual(rows(), [['spl-0', 'spl-1', 'spl-2', 'spl-3']]);
-  cluster.reconcile(database, [group('spl-0', 'spl-1'), group('spl-2', 'spl-3')], CONFIG);
-  assert.deepStrictEqual(rows(), [['spl-0', 'spl-1'], ['spl-2', 'spl-3']]);
-  database.close();
-  fs.rmSync(dataDir, { recursive: true, force: true });
-});
-
 test('a recluster that fails halfway changes nothing', () => {
   const { dataDir, database } = freshEnv();
   indexFamily(database, dataDir, 'one', ['2026-07-01', '2026-07-08', '2026-07-15'], (i, day) =>

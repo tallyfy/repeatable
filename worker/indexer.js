@@ -58,10 +58,15 @@ function indexSession(database, entry, config) {
   const sessionId = String(entry.session_id || '');
   if (!sessionId) return 'skipped';
 
+  // A deep scan has no folder, so it keeps the one that is stored.
+  const stored = db.getSession(database, sessionId);
+  const storedCwd = (stored && stored.cwd) || null;
+  const cwd = entry.cwd || storedCwd;
+
   const base = {
     session_id: sessionId,
-    cwd: entry.cwd || null,
-    project: projectKey(entry.cwd),
+    cwd,
+    project: projectKey(cwd),
     transcript_path: entry.transcript_path || null
   };
 
@@ -71,7 +76,7 @@ function indexSession(database, entry, config) {
   const wasInIgnoredProject = () =>
     db.sessionFolders(database, sessionId).some((folder) => ignored(folder, config));
 
-  if (entry.cwd) db.addSessionFolders(database, sessionId, [entry.cwd]);
+  db.addSessionFolders(database, sessionId, [storedCwd, cwd].filter(Boolean));
   if (wasInIgnoredProject()) {
     db.upsertSession(database, Object.assign({}, base, { status: 'ignored' }));
     return 'ignored';
@@ -84,9 +89,8 @@ function indexSession(database, entry, config) {
 
   const parsed = parser.parseTranscript(entry.transcript_path);
 
-  // The project is the folder the session started in. The hook only knows
-  // where it ended, and a deep scan knows neither.
-  if (parsed.cwds.length > 0) {
+  // Deep-scan entries have no cwd; the transcript itself carries one.
+  if (!base.cwd && parsed.cwds.length > 0) {
     base.cwd = parsed.cwds[0];
     base.project = projectKey(base.cwd);
   }

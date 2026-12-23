@@ -29,15 +29,14 @@ when the `version` field in `.claude-plugin/plugin.json` changes.
   `PRIVACY.md` names two limits.
 - A session that moved between folders is left out if any of them is
   excluded. Before, only its last folder counted, and in a deep scan only
-  its first. Such a session now always belongs to the project it started in.
+  its first.
 - A deep scan reads the sessions that an older version indexed once more, to
   store all their folders. It no longer reads excluded sessions again each
   time, so `deep_remaining` gets to zero.
 - `cli.js run` returns an error when another worker is at work or the run
   failed. Before, it said `ok` although nothing was indexed.
-- When a cluster splits, for example because you excluded a project, each
-  part now gets its own row. Before, the parts could overwrite each other.
-  A dismissal that you make while the worker runs is no longer lost.
+- The worker writes its clusters in one step. Before, it could overwrite a
+  dismissal that you made at the same moment.
 - `PRIVACY.md` now names `/repeatable:status` and `/repeatable:setup` among
   the commands that show indexed text in your Claude Code session.
 

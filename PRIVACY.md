@@ -82,7 +82,9 @@ this plugin reads them and does not copy them wholesale.
   folder. Newer versions copy its `config.json` if they have none of their
   own, and use nothing else from it. Your earlier drafts, and the marks for
   what you dismissed or pushed, are only there. If you don't need them, you
-  can delete the folder.
+  can delete the folder once you have run `/repeatable:status` with a newer
+  version. Deleting it earlier would lose the list of projects that you
+  excluded in setup.
 
 ## Enforcement, not promises
 

@@ -142,26 +142,25 @@ test('a session that was in an excluded project at any time is ignored', () => {
   const tPath = synth.writeTranscript(dir, 's-moved', lines);
   // The session-end hook knows the last folder, a deep scan knows none.
   for (const cwd of ['/work/end', null]) {
-    const entry = { session_id: 's-moved', transcript_path: tPath, cwd };
     for (const folder of visited) {
+      const entry = { session_id: cwd + ' ' + folder, transcript_path: tPath, cwd };
+      const found = (excluded) => indexer.ignoredSessionIds(database, { ignore_projects: [excluded] }).has(entry.session_id);
       const config = Object.assign({}, CONFIG, { ignore_projects: [folder] });
-      assert.strictEqual(indexer.indexSession(database, entry, config), 'ignored', cwd + ' ' + folder);
-      assert.strictEqual(dbMod.getSession(database, 's-moved').prompts_json, null);
+      assert.strictEqual(indexer.indexSession(database, entry, config), 'ignored', entry.session_id);
+      assert.strictEqual(dbMod.getSession(database, entry.session_id).prompts_json, null);
+      // Control: with nothing excluded the same session is indexed, and it is
+      // still found when one of its folders is excluded later.
+      assert.strictEqual(indexer.indexSession(database, entry, CONFIG), 'indexed');
+      assert.deepStrictEqual(visited.map(found), [true, true, true]);
+      assert.strictEqual(found('/work/other'), false);
+      assert.strictEqual(indexer.needsIndexing(database, entry.session_id, tPath), false);
+      // An older version stored no more than sessions.project, so a deep scan
+      // reads such a session again.
+      database.exec('DELETE FROM session_folders');
+      assert.deepStrictEqual(visited.map(found), visited.map((v) => v === (cwd || '/work/start')));
+      assert.strictEqual(indexer.needsIndexing(database, entry.session_id, tPath), true);
     }
-    // Control: with nothing excluded the same session is indexed, and it is
-    // still found when one of its folders is excluded later.
-    assert.strictEqual(indexer.indexSession(database, entry, CONFIG), 'indexed');
-    for (const folder of visited) {
-      assert.deepStrictEqual([...indexer.ignoredSessionIds(database, { ignore_projects: [folder] })], ['s-moved']);
-    }
-    assert.strictEqual(indexer.ignoredSessionIds(database, { ignore_projects: ['/work/other'] }).size, 0);
   }
-  assert.strictEqual(indexer.needsIndexing(database, 's-moved', tPath), false);
-  // An older version stored no more than sessions.project, here /work/start,
-  // so a deep scan reads such a session again.
-  database.exec('DELETE FROM session_folders');
-  assert.strictEqual(indexer.ignoredSessionIds(database, { ignore_projects: ['/work/start'] }).size, 1);
-  assert.strictEqual(indexer.needsIndexing(database, 's-moved', tPath), true);
   database.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -184,14 +183,19 @@ test('a folder that only the hook reported still counts when the session goes on
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('the project is the first folder, for the hook and for a deep scan', () => {
+test('reading a session again keeps the folder that an older version stored', () => {
   const dir = tmp();
   const database = dbMod.open(path.join(dir, 'repeatable.db'));
-  const lines = ['/work/app', '/work/app/api'].map((cwd, i) => synth.userLine('Prompt ' + i, '2026-07-01', 9, i * 5, cwd));
-  const tPath = synth.writeTranscript(dir, 's-first', lines);
-  for (const cwd of ['/work/app/api', null]) {
-    indexer.indexSession(database, { session_id: 's-first', transcript_path: tPath, cwd }, CONFIG);
-    assert.strictEqual(dbMod.getSession(database, 's-first').project, '/work/app');
+  const tPath = synth.writeTranscript(dir, 's-old',
+    [0, 5].map((minute) => synth.userLine('Prompt number ' + minute, '2026-07-01', 9, minute, '/work/open')));
+  const read = (cwd) => indexer.indexSession(database, { session_id: 's-old', transcript_path: tPath, cwd }, CONFIG);
+  // Read again by a deep scan, which has no folder, or by the hook.
+  for (const [cwd, project] of [[null, '/work/private'], ['/work/open', '/work/open']]) {
+    read('/work/private');
+    database.exec('DELETE FROM session_folders');
+    read(cwd);
+    assert.strictEqual(dbMod.getSession(database, 's-old').project, project);
+    assert.deepStrictEqual([...indexer.ignoredSessionIds(database, { ignore_projects: ['/work/private'] })], ['s-old']);
   }
   database.close();
   fs.rmSync(dir, { recursive: true, force: true });

@@ -5,8 +5,8 @@
 // end (and runnable by hand, or with --deep for a full history sweep).
 //
 //   worker.js          drain the queue, index, re-cluster, exit
-//   worker.js --deep   also sweep ~/.claude/projects for unindexed or
-//                      grown transcripts (bounded per run), then cluster
+//   worker.js --deep   also sweep ~/.claude/projects for transcripts that
+//                      needsIndexing() names (bounded per run), then cluster
 //
 // Guarantees: singleton via an atomic mkdir lock (stale-stolen after 15
 // minutes), low priority, never touches the network, always exits 0.

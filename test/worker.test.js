@@ -361,12 +361,10 @@ test('run says so when another worker holds the lock', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rpt-worker-'));
   assert.strictEqual(cli(dir, 'run').out.ok, true);
   fs.mkdirSync(path.join(dir, 'worker.lock.d'));
-  const held = cli(dir, 'run', '--deep').out;
-  assert.strictEqual(held.ok, false);
-  assert.match(held.error, /another one is at work/);
+  const held = cli(dir, 'run', '--deep');
+  assert.strictEqual(held.code, 2);
+  assert.match(held.out.error, /another one is at work/);
   fs.rmdirSync(path.join(dir, 'worker.lock.d'));
-  const free = cli(dir, 'run', '--deep').out;
-  assert.strictEqual(free.ok, true);
-  assert.strictEqual(free.error, null);
+  assert.strictEqual(cli(dir, 'run', '--deep').out.ok, true);
   fs.rmSync(dir, { recursive: true, force: true });
 });

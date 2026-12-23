@@ -330,14 +330,11 @@ const commands = {
       const lastRunAt = dbMod.getMeta(db, 'last_run_at');
       // The worker exits 0 as well when another one is at work, and after an
       // error that it could only log. Neither run gets to its end.
-      const ok = res.status === 0 && lastRunAt >= startedAt;
-      out({
-        ok,
-        error: ok ? null : 'The run did not finish: another one is at work, or it failed (see logs/worker.log in ' +
-          paths.dataDir() + '). Try again in a minute.',
-        last_run_at: lastRunAt,
-        deep_remaining: dbMod.getMeta(db, 'deep_remaining')
-      });
+      if (res.status !== 0 || !(lastRunAt >= startedAt)) {
+        fail('The run did not finish: another one is at work, or it failed (see logs/worker.log in ' +
+          paths.dataDir() + '). Try again in a minute.');
+      }
+      out({ ok: true, last_run_at: lastRunAt, deep_remaining: dbMod.getMeta(db, 'deep_remaining') });
     } finally { db.close(); }
   }
 };
