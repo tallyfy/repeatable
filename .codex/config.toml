@@ -1,0 +1,4 @@
+# Codex reads AGENTS.md, which links to CLAUDE.md (9018 bytes on 2026-12-22). By default Codex reads
+# 32 KiB of rules and drops the rest without a word, so the limit is raised here.
+# Codex applies this file only once the folder is trusted, which its first-run prompt sets.
+project_doc_max_bytes = 131072

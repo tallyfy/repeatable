@@ -7,6 +7,10 @@ Tallyfy blueprints via the Tallyfy MCP server. Public repo. MIT license.
 User-facing docs live in README.md; the privacy contract lives in
 PRIVACY.md. This file is for people (and AI sessions) changing the code.
 
+Codex reads this file through the link `AGENTS.md`, and each skill through
+its link in `.agents/skills/`. When you add a skill, add its link:
+`ln -s ../../skills/<name> .agents/skills/<name>`.
+
 ## Architecture map
 
 ```
