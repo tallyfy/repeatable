@@ -6,6 +6,8 @@ when the `version` field in `.claude-plugin/plugin.json` changes.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-25
+
 - `/repeatable:setup` and the other commands now use the same data folder as
   the background worker. Before, they kept a config and an index of their
   own in `~/.claude/plugins/data/repeatable`, so a project that you excluded
