@@ -17,6 +17,8 @@
 //   node worker/cli.js config-get
 //   node worker/cli.js config-set --key <dot.path> --value <json-or-string>
 //   node worker/cli.js run [--deep]      (synchronous drain/sweep + cluster)
+//
+// Each takes --data-dir <folder>, the plugin's data folder (see paths.js).
 
 const fs = require('fs');
 const path = require('path');
@@ -26,6 +28,7 @@ const { spawnSync } = require('child_process');
 const paths = require('./paths');
 const configMod = require('./config');
 const dbMod = require('./db');
+const indexer = require('./indexer');
 const redact = require('./redact');
 const normalize = require('./normalize');
 
@@ -56,6 +59,32 @@ function runtimeWarning() {
   }
 }
 
+// The clusters without a session from an excluded project. The others stay
+// in the database but are not shown, and neither are their drafts.
+function shownClusters(db, config) {
+  const hidden = indexer.ignoredSessionIds(db, config);
+  return dbMod.allClusters(db)
+    .filter((c) => !dbMod.memberSessionIds(db, c.cluster_id).some((id) => hidden.has(id)));
+}
+
+// The cluster with this fingerprint, or null. Fails when it is not shown.
+function shownCluster(db, fp, config) {
+  const c = dbMod.getClusterByFingerprint(db, fp);
+  if (c && !shownClusters(db, config).some((shown) => shown.cluster_id === c.cluster_id)) {
+    fail('cluster ' + fp + ' has sessions from a project in ignore_projects, so it is not shown');
+  }
+  return c;
+}
+
+// The config, or the message that says why config.json can't be read.
+function readConfig() {
+  try {
+    return { config: configMod.load(), config_error: null };
+  } catch (err) {
+    return { config: null, config_error: err.message };
+  }
+}
+
 function clusterSummary(db, c) {
   return {
     fingerprint: c.fingerprint,
@@ -81,15 +110,14 @@ const commands = {
       fs.rmSync(probe);
       writable = true;
     } catch (_) { writable = false; }
-    out({
+    out(Object.assign({
       node_version: process.version,
       node_sqlite_available: nodeOk,
       node_sqlite_note: nodeOk ? null : dbMod.unavailableReason(),
       data_dir: dataDir,
       data_dir_writable: writable,
-      projects_root: paths.projectsRoot(),
-      config: configMod.load()
-    });
+      projects_root: paths.projectsRoot()
+    }, readConfig()));
   },
 
   status() {
@@ -98,13 +126,21 @@ const commands = {
       out({ ok: false, runtime_warning: warning || dbMod.unavailableReason() });
       return;
     }
+    // Without the list of excluded projects we can't tell what may be shown.
+    const { config, config_error } = readConfig();
+    if (config_error) {
+      out({ ok: false, config_error });
+      return;
+    }
     const db = openDb();
     try {
       const counts = {};
-      for (const row of db.prepare('SELECT status, COUNT(*) AS n FROM sessions GROUP BY status').all()) {
-        counts[row.status] = row.n;
+      const hidden = indexer.ignoredSessionIds(db, config);
+      for (const row of db.prepare('SELECT session_id, status FROM sessions').all()) {
+        const status = hidden.has(row.session_id) ? 'ignored' : row.status;
+        counts[status] = (counts[status] || 0) + 1;
       }
-      const clusters = dbMod.allClusters(db);
+      const clusters = shownClusters(db, config);
       const parseFailed = counts.parse_failed || 0;
       out({
         ok: true,
@@ -126,9 +162,10 @@ const commands = {
   },
 
   pending() {
+    const config = configMod.load();
     const db = openDb();
     try {
-      const clusters = dbMod.allClusters(db)
+      const clusters = shownClusters(db, config)
         .filter((c) => c.status === 'candidate' || c.status === 'proposed');
       out(clusters.map((c) => clusterSummary(db, c)));
     } finally { db.close(); }
@@ -137,9 +174,10 @@ const commands = {
   cluster() {
     const fp = arg('fingerprint');
     if (!fp) fail('missing --fingerprint');
+    const config = configMod.load();
     const db = openDb();
     try {
-      const c = dbMod.getClusterByFingerprint(db, fp);
+      const c = shownCluster(db, fp, config);
       if (!c) fail('no cluster with fingerprint ' + fp);
       const memberIds = dbMod.memberSessionIds(db, c.cluster_id);
       const members = memberIds.map((id) => {
@@ -224,8 +262,10 @@ const commands = {
   proposal() {
     const fp = arg('fingerprint');
     if (!fp) fail('missing --fingerprint');
+    const config = configMod.load();
     const db = openDb();
     try {
+      shownCluster(db, fp, config);
       const row = db.prepare('SELECT * FROM proposals WHERE fingerprint = ? ORDER BY proposal_id DESC LIMIT 1').get(fp);
       if (!row) fail('no proposal for fingerprint ' + fp);
       out({ fingerprint: fp, source: row.source, status: row.status, created_at: row.created_at, draft: JSON.parse(row.draft_json) });
@@ -275,6 +315,8 @@ const commands = {
 
   run() {
     // Synchronous worker pass (setup backfill and tests use this).
+    configMod.load(); // the worker only logs an unreadable config.json; say it here
+    const startedAt = new Date().toISOString();
     const workerPath = path.join(__dirname, 'worker.js');
     const args = [workerPath];
     if (process.argv.includes('--deep')) args.push('--deep');
@@ -283,14 +325,17 @@ const commands = {
       env: require('./env').workerEnv(),
       timeout: 10 * 60 * 1000
     });
-    const db = dbMod.available() ? dbMod.open(paths.dbPath()) : null;
+    const db = openDb();
     try {
-      out({
-        ok: res.status === 0,
-        last_run_at: db ? dbMod.getMeta(db, 'last_run_at') : null,
-        deep_remaining: db ? dbMod.getMeta(db, 'deep_remaining') : null
-      });
-    } finally { if (db) db.close(); }
+      const lastRunAt = dbMod.getMeta(db, 'last_run_at');
+      // The worker exits 0 as well when another one is at work, and after an
+      // error that it could only log. Neither run gets to its end.
+      if (res.status !== 0 || !(lastRunAt >= startedAt)) {
+        fail('The run did not finish: another one is at work, or it failed (see logs/worker.log in ' +
+          paths.dataDir() + '). Try again in a minute.');
+      }
+      out({ ok: true, last_run_at: lastRunAt, deep_remaining: dbMod.getMeta(db, 'deep_remaining') });
+    } finally { db.close(); }
   }
 };
 
@@ -298,6 +343,11 @@ function main() {
   const cmd = process.argv[2];
   if (!cmd || !commands[cmd]) {
     fail('usage: cli.js <' + Object.keys(commands).join('|') + '> [--flags]');
+  }
+  if (process.argv.includes('--data-dir')) {
+    const dataDir = arg('data-dir');
+    if (!dataDir) fail('--data-dir is empty, give it the data folder of the plugin');
+    process.env.REPEATABLE_DATA_DIR = dataDir;
   }
   try {
     commands[cmd]();

@@ -5,8 +5,8 @@
 // end (and runnable by hand, or with --deep for a full history sweep).
 //
 //   worker.js          drain the queue, index, re-cluster, exit
-//   worker.js --deep   also sweep ~/.claude/projects for unindexed or
-//                      grown transcripts (bounded per run), then cluster
+//   worker.js --deep   also sweep ~/.claude/projects for transcripts that
+//                      needsIndexing() names (bounded per run), then cluster
 //
 // Guarantees: singleton via an atomic mkdir lock (stale-stolen after 15
 // minutes), low priority, never touches the network, always exits 0.
@@ -107,10 +107,16 @@ function drainQueue(database, config) {
 function deepSweep(database, config) {
   const root = paths.projectsRoot();
   const found = indexer.discoverTranscripts(root);
+  // What is left to do. Sessions known to be from an excluded project are
+  // not, or they would use up every batch.
+  const todo = () => {
+    const hidden = indexer.ignoredSessionIds(database, config);
+    return found.filter((t) => !hidden.has(t.session_id) &&
+      indexer.needsIndexing(database, t.session_id, t.transcript_path));
+  };
   let processed = 0;
-  for (const t of found) {
+  for (const t of todo()) {
     if (processed >= DEEP_BATCH) break;
-    if (!indexer.needsIndexing(database, t.session_id, t.transcript_path)) continue;
     try {
       const status = indexer.indexSession(database, {
         session_id: t.session_id,
@@ -123,7 +129,7 @@ function deepSweep(database, config) {
       log('deep index error ' + t.session_id + ': ' + (err && err.message));
     }
   }
-  const remaining = found.filter((t) => indexer.needsIndexing(database, t.session_id, t.transcript_path)).length;
+  const remaining = todo().length;
   db.setMeta(database, 'deep_last_run', new Date().toISOString());
   db.setMeta(database, 'deep_remaining', String(remaining));
   return { processed, remaining };
@@ -155,6 +161,8 @@ function main() {
     }
     try { fs.rmSync(path.join(paths.dataDir(), 'runtime-warning.txt'), { force: true }); } catch (_) { /* ok */ }
 
+    // Throws when config.json is there but can't be read. Then nothing is
+    // indexed, and the queue waits for the run after it is corrected.
     const config = configMod.load();
     database = db.open(paths.dbPath());
 
@@ -168,7 +176,8 @@ function main() {
     db.setMeta(database, 'last_run_kind', deep ? 'deep' : 'queue');
     log('run complete: drained=' + drained + (deepStats ? ' deep=' + deepStats.processed + ' remaining=' + deepStats.remaining : ''));
   } catch (err) {
-    log('worker error: ' + (err && err.stack ? err.stack : String(err)));
+    if (err && err.code === 'REPEATABLE_BAD_CONFIG') log('abort: ' + err.message);
+    else log('worker error: ' + (err && err.stack ? err.stack : String(err)));
   } finally {
     try { if (database) database.close(); } catch (_) { /* ok */ }
     releaseLock();

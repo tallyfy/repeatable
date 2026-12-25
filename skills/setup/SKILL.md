@@ -13,7 +13,7 @@ time. Prefer a structured multiple-choice question tool if available.
 Run:
 
 ```
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" doctor
+node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" doctor --data-dir "${CLAUDE_PLUGIN_DATA}"
 ```
 
 - If the command itself fails (node not found): tell the user Repeatable
@@ -22,6 +22,9 @@ node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" doctor
 - If `node_sqlite_available` is false: the installed Node is too old;
   same guidance, stop.
 - If `data_dir_writable` is false: report the `data_dir` path and stop.
+- If `config_error` is set: show it word for word, offer to correct the file
+  it names with the user, and run doctor again before you go on. Never
+  replace it with a new file, because the list of excluded projects is in it.
 
 ## Step 2: the privacy summary (print verbatim)
 
@@ -75,27 +78,36 @@ keep defaults or adjust:
 Write changes with:
 
 ```
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" config-set --key min_sessions --value 3
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" config-set --key ignore_projects --value '["/path/to/private-project"]'
+node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" config-set --key min_sessions --value 3 --data-dir "${CLAUDE_PLUGIN_DATA}"
+node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" config-set --key ignore_projects --value '["/path/to/private-project"]' --data-dir "${CLAUDE_PLUGIN_DATA}"
 ```
 
-Only set what the user changed. Defaults need no writes.
+Only set what the user changed. Defaults need no writes. The value for
+`ignore_projects` replaces the whole list, so include the folders that are
+already in it.
 
 ## Step 5: history backfill (optional, recommended)
 
 Offer to index existing session history now (default yes). If accepted:
 
 ```
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" run --deep
+node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" run --deep --data-dir "${CLAUDE_PLUGIN_DATA}"
 ```
 
-This is bounded to 500 sessions per run. If the result shows
+If the result has an `error`, show it and stop. The scan is bounded to 500
+sessions per run. If the result shows
 `deep_remaining` above zero, offer to run it again until it reaches zero
 (or let future session-end hooks catch up naturally).
 
 ## Step 6: wrap up
 
-Run the status command and summarize: what is indexed, whether any
-clusters already qualify, and that from now on detection runs by itself
+Run:
+
+```
+node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" status --data-dir "${CLAUDE_PLUGIN_DATA}"
+```
+
+Summarize what is indexed, whether any clusters already qualify, and that
+from now on detection runs by itself
 after every session with no scheduler needed. Point at
 `/repeatable:review` and `/repeatable:status`.

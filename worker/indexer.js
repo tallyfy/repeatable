@@ -5,6 +5,7 @@
 // tool names + argument digests, timing, and counts. Nothing else.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const parser = require('./parser');
 const redact = require('./redact');
@@ -24,10 +25,31 @@ function durationSeconds(startedAt, endedAt) {
   return Math.max(0, (b - a) / 1000);
 }
 
-function ignored(cwd, config) {
+// One spelling for a folder path, so that two can be compared: the home
+// folder for a leading ~, and one separator at the end. On Windows either
+// slash works and letter case makes no difference, as in the file system.
+function folderKey(folder, rules) {
+  const full = rules.join(folder.replace(/^~(?=[\\/]|$)/, () => os.homedir()), rules.sep);
+  return rules === path.win32 ? full.toLowerCase() : full;
+}
+
+// Is this folder, or one above it, in ignore_projects? The separator at the
+// end of both keys keeps /work/app from covering /work/app2. rules is the
+// path module, so the tests can try the Windows rules on every platform.
+function ignored(cwd, config, rules = path) {
   const list = (config && config.ignore_projects) || [];
   if (!cwd) return false;
-  return list.some((p) => typeof p === 'string' && p.length > 0 && cwd.startsWith(p));
+  const key = folderKey(cwd, rules);
+  return list.some((p) => p.length > 0 && key.startsWith(folderKey(p, rules)));
+}
+
+// The ids of the stored sessions that were in an excluded project. They can
+// hold prompts from before the user excluded it, so whatever shows or
+// compares sessions leaves these out.
+function ignoredSessionIds(database, config) {
+  return new Set(db.allSessionFolders(database)
+    .filter((row) => ignored(row.folder, config))
+    .map((row) => row.session_id));
 }
 
 // Index one session into the DB. entry: {session_id, transcript_path, cwd}
@@ -36,14 +58,26 @@ function indexSession(database, entry, config) {
   const sessionId = String(entry.session_id || '');
   if (!sessionId) return 'skipped';
 
+  // A deep scan has no folder, so it keeps the one that is stored.
+  const stored = db.getSession(database, sessionId);
+  const storedCwd = (stored && stored.cwd) || null;
+  const cwd = entry.cwd || storedCwd;
+
   const base = {
     session_id: sessionId,
-    cwd: entry.cwd || null,
-    project: projectKey(entry.cwd),
+    cwd,
+    project: projectKey(cwd),
     transcript_path: entry.transcript_path || null
   };
 
-  if (ignored(entry.cwd, config)) {
+  // A session can move between folders and end more than once. All of its
+  // folders are stored, because one excluded folder is enough to leave the
+  // session out, also when the user excludes it later.
+  const wasInIgnoredProject = () =>
+    db.sessionFolders(database, sessionId).some((folder) => ignored(folder, config));
+
+  db.addSessionFolders(database, sessionId, [storedCwd, cwd].filter(Boolean));
+  if (wasInIgnoredProject()) {
     db.upsertSession(database, Object.assign({}, base, { status: 'ignored' }));
     return 'ignored';
   }
@@ -56,13 +90,15 @@ function indexSession(database, entry, config) {
   const parsed = parser.parseTranscript(entry.transcript_path);
 
   // Deep-scan entries have no cwd; the transcript itself carries one.
-  if (!base.cwd && parsed.cwd) {
-    base.cwd = parsed.cwd;
-    base.project = projectKey(parsed.cwd);
-    if (ignored(parsed.cwd, config)) {
-      db.upsertSession(database, Object.assign({}, base, { status: 'ignored' }));
-      return 'ignored';
-    }
+  if (!base.cwd && parsed.cwds.length > 0) {
+    base.cwd = parsed.cwds[0];
+    base.project = projectKey(base.cwd);
+  }
+
+  db.addSessionFolders(database, sessionId, [base.project, ...parsed.cwds]);
+  if (wasInIgnoredProject()) {
+    db.upsertSession(database, Object.assign({}, base, { status: 'ignored' }));
+    return 'ignored';
   }
 
   if (parsed.status === 'missing' || parsed.status === 'parse_failed') {
@@ -109,10 +145,11 @@ function indexSession(database, entry, config) {
   return isTrivial ? 'trivial' : 'indexed';
 }
 
-// Should this transcript be (re)indexed? True when unknown or grown.
+// Should this transcript be (re)indexed? True when unknown or grown, and
+// when an older version indexed it, which did not store the folders.
 function needsIndexing(database, sessionId, transcriptPath) {
   const row = db.getSession(database, sessionId);
-  if (!row) return true;
+  if (!row || db.sessionFolders(database, sessionId).length === 0) return true;
   try {
     const size = fs.statSync(transcriptPath).size;
     return size > (row.content_bytes || 0);
@@ -160,4 +197,4 @@ function discoverTranscripts(projectsRoot) {
   return found;
 }
 
-module.exports = { indexSession, needsIndexing, discoverTranscripts, ignored, projectKey };
+module.exports = { indexSession, needsIndexing, discoverTranscripts, ignored, ignoredSessionIds, projectKey };

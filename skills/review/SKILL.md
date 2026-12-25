@@ -14,12 +14,16 @@ Hard rules:
 - The draft may only contain material from the cluster's prompts and tool
   names, generalized. Never quote tool results or file contents into it.
 - If the redaction gate reports findings, stop and show them; do not push.
+- Give every `cli.js` call the `--data-dir` that the commands below have.
+  Without it the command opens another index and another config.
 
 ## Step 1: list candidates
 
 ```
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" pending
+node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" pending --data-dir "${CLAUDE_PLUGIN_DATA}"
 ```
+
+If the output is an `error` and no list, show it and stop.
 
 If empty: explain that detection needs at least `min_sessions` similar
 sessions across `min_days` days, suggest `/repeatable:status` to see
@@ -33,7 +37,7 @@ command instead of redrafting).
 ## Step 2: gather evidence
 
 ```
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" cluster --fingerprint <fp>
+node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" cluster --fingerprint <fp> --data-dir "${CLAUDE_PLUGIN_DATA}"
 ```
 
 For each member where `transcript_still_on_disk` is true, you may Read
@@ -57,7 +61,7 @@ Write the draft JSON to a file inside the plugin data directory (take
 then:
 
 ```
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" save-proposal --fingerprint <fp> --file <that file> --source detected
+node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" save-proposal --fingerprint <fp> --file <that file> --source detected --data-dir "${CLAUDE_PLUGIN_DATA}"
 ```
 
 Exit code 3 means secrets were detected: show the findings, remove the
@@ -80,13 +84,13 @@ Tallyfy / edit the draft / dismiss this cluster.
 - Edit: apply the user's changes, re-run Step 4, re-render.
 - Dismiss:
   ```
-  node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" mark --fingerprint <fp> --status dismissed
+  node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" mark --fingerprint <fp> --status dismissed --data-dir "${CLAUDE_PLUGIN_DATA}"
   ```
   Confirm it will not be proposed again unless it roughly doubles in
   occurrences. Stop.
 - Approve: mark it proposed, then push:
   ```
-  node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" mark --fingerprint <fp> --status proposed
+  node --no-warnings "${CLAUDE_PLUGIN_ROOT}/worker/cli.js" mark --fingerprint <fp> --status proposed --data-dir "${CLAUDE_PLUGIN_DATA}"
   ```
 
 ## Step 6: push to Tallyfy

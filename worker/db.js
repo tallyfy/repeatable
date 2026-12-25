@@ -118,6 +118,11 @@ function migrate(db) {
       minhash_json TEXT,
       indexed_at TEXT
     );
+    CREATE TABLE IF NOT EXISTS session_folders (
+      session_id TEXT,
+      folder TEXT,
+      PRIMARY KEY (session_id, folder)
+    );
     CREATE TABLE IF NOT EXISTS clusters (
       cluster_id INTEGER PRIMARY KEY AUTOINCREMENT,
       fingerprint TEXT UNIQUE,
@@ -211,6 +216,37 @@ function memberSessionIds(db, clusterId) {
     .all(clusterId).map((r) => r.session_id);
 }
 
+function addSessionFolders(db, sessionId, folders) {
+  const ins = db.prepare('INSERT OR IGNORE INTO session_folders (session_id, folder) VALUES (?, ?)');
+  for (const folder of folders) ins.run(sessionId, folder);
+}
+
+function sessionFolders(db, sessionId) {
+  return db.prepare('SELECT folder FROM session_folders WHERE session_id = ?').all(sessionId).map((r) => r.folder);
+}
+
+// One row for each session and folder it was in. sessions.project is one of
+// them, and the only one an older version stored.
+function allSessionFolders(db) {
+  return db.prepare(`
+    SELECT session_id, folder FROM session_folders
+    UNION SELECT session_id, project FROM sessions
+  `).all();
+}
+
+// Runs fn as one step: other connections wait with their writes, and if it
+// throws nothing is changed.
+function transaction(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    fn();
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 module.exports = {
   available,
   unavailableReason,
@@ -224,5 +260,9 @@ module.exports = {
   clusterableSessions,
   allClusters,
   getClusterByFingerprint,
-  memberSessionIds
+  memberSessionIds,
+  addSessionFolders,
+  sessionFolders,
+  allSessionFolders,
+  transaction
 };

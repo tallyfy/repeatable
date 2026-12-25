@@ -27,7 +27,7 @@ test('gen1 fixture: extracts prompts and tool calls, excludes results and comman
   assert.ok(!flat.includes('TOOL-RESULT-NEVER-STORED'));
   assert.ok(!flat.includes('ASSISTANT-TEXT-NEVER-STORED'));
   // Timing + cwd metadata
-  assert.strictEqual(r.cwd, '/home/tester/fakerepo');
+  assert.deepStrictEqual(r.cwds, ['/home/tester/fakerepo']);
   assert.ok(r.startedAt < r.endedAt);
 });
 

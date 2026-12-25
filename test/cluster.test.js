@@ -142,6 +142,21 @@ test('fingerprint freezes at qualification and survives growth', () => {
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
+test('a recluster that fails halfway changes nothing', () => {
+  const { dataDir, database } = freshEnv();
+  indexFamily(database, dataDir, 'one', ['2026-07-01', '2026-07-08', '2026-07-15'], (i, day) =>
+    synth.releaseNotesSession(i, day, '9.' + i + '.0', 'CHANGELOG.md', 'stable'));
+  database.exec(`CREATE TRIGGER fail BEFORE INSERT ON cluster_members WHEN NEW.session_id = 'one-2'
+    BEGIN SELECT RAISE(ABORT, 'disk trouble'); END`);
+  assert.throws(() => cluster.recluster(database, CONFIG), /disk trouble/);
+  assert.deepStrictEqual(dbMod.allClusters(database), []);
+  database.exec('DROP TRIGGER fail');
+  cluster.recluster(database, CONFIG);
+  assert.strictEqual(dbMod.allClusters(database).length, 1);
+  database.close();
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
 test('dismissed clusters stay tombstoned until membership doubles', () => {
   const { dataDir, database } = freshEnv();
   indexFamily(database, dataDir, 'dis', ['2026-07-01', '2026-07-08', '2026-07-15'], (i, day) =>

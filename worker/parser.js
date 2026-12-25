@@ -114,6 +114,7 @@ function toolCallsFrom(entry) {
 //   prompts: [string],            raw human prompts in order (NOT yet redacted)
 //   toolCalls: [{name, digest, ts}],
 //   startedAt, endedAt: ISO strings or null,
+//   cwds: [string],               every folder the session was in, in order
 //   lineCount, skipped: numbers,
 //   note: string | null
 // }
@@ -124,7 +125,7 @@ function parseTranscript(transcriptPath) {
     toolCalls: [],
     startedAt: null,
     endedAt: null,
-    cwd: null,
+    cwds: [],
     lineCount: 0,
     skipped: 0,
     otherTypes: 0,
@@ -174,8 +175,8 @@ function parseTranscript(transcriptPath) {
       if (result.startedAt === null || entry.timestamp < result.startedAt) result.startedAt = entry.timestamp;
       if (result.endedAt === null || entry.timestamp > result.endedAt) result.endedAt = entry.timestamp;
     }
-    if (result.cwd === null && typeof entry.cwd === 'string' && entry.cwd.length > 0) {
-      result.cwd = entry.cwd;
+    if (typeof entry.cwd === 'string' && entry.cwd.length > 0 && !result.cwds.includes(entry.cwd)) {
+      result.cwds.push(entry.cwd);
     }
 
     try {

@@ -22,6 +22,11 @@ function runEnqueue(input, dataDir) {
   });
 }
 
+function queued(dataDir) {
+  const queue = path.join(dataDir, 'queue');
+  return fs.readdirSync(queue).sort().map((f) => JSON.parse(fs.readFileSync(path.join(queue, f), 'utf8')));
+}
+
 test('valid payload writes a queue entry and exits 0', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rpt-enq-'));
   const payload = {
@@ -33,7 +38,7 @@ test('valid payload writes a queue entry and exits 0', () => {
   };
   const res = runEnqueue(JSON.stringify(payload), dir);
   assert.strictEqual(res.status, 0);
-  const entry = JSON.parse(fs.readFileSync(path.join(dir, 'queue', 'abc-123.json'), 'utf8'));
+  const [entry] = queued(dir);
   assert.strictEqual(entry.session_id, 'abc-123');
   assert.strictEqual(entry.transcript_path, '/fake/transcript.jsonl');
   assert.strictEqual(entry.cwd, '/fake/project');
@@ -80,11 +85,10 @@ test('enqueue is fast enough for a session-end hook', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('last write wins when a session ends twice', () => {
+test('a session that ends twice gets two entries, in order', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rpt-enq-'));
-  runEnqueue(JSON.stringify({ session_id: 'twice', reason: 'clear' }), dir);
-  runEnqueue(JSON.stringify({ session_id: 'twice', reason: 'other' }), dir);
-  const entry = JSON.parse(fs.readFileSync(path.join(dir, 'queue', 'twice.json'), 'utf8'));
-  assert.strictEqual(entry.reason, 'other');
+  runEnqueue(JSON.stringify({ session_id: 'twice', cwd: '/work/private' }), dir);
+  runEnqueue(JSON.stringify({ session_id: 'twice', cwd: '/work/open' }), dir);
+  assert.deepStrictEqual(queued(dir).map((entry) => entry.cwd), ['/work/private', '/work/open']);
   fs.rmSync(dir, { recursive: true, force: true });
 });

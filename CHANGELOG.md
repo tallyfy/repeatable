@@ -6,6 +6,40 @@ when the `version` field in `.claude-plugin/plugin.json` changes.
 
 ## [Unreleased]
 
+- `/repeatable:setup` and the other commands now use the same data folder as
+  the background worker. Before, they kept a config and an index of their
+  own in `~/.claude/plugins/data/repeatable`, so a project that you excluded
+  in setup was still indexed after each session. If the worker's folder has
+  no `config.json`, the one from there is copied. The old index is not
+  merged, so a process that you dismissed or pushed can show up as new, and
+  earlier drafts don't show. If you indexed your history in setup, run the
+  deep scan again. `PRIVACY.md` says what is in the old folder.
+- A `config.json` that can't be read no longer counts as empty. Before, a
+  trailing comma was enough to index the projects in `ignore_projects`, and
+  the next change to a setting wrote the empty list over the file. Now the
+  plugin stops indexing until you correct the file, and finished sessions
+  wait in the queue. `/repeatable:status` and the worker's log say what is
+  wrong, and `config-set` leaves the file alone.
+- `ignore_projects` covers a folder and everything under it, and no folder
+  beside it. A slash at the end and `~` for the home folder now work, and on
+  Windows so do forward slashes and any letter case. If you relied on
+  `/work/app` to cover `/work/app2` as well, add `/work/app2` to the list.
+- If you exclude a project that was already indexed, its clusters, prompts
+  and drafts no longer show. The rows stay in the local database.
+  `PRIVACY.md` names two limits.
+- A session that moved between folders is left out if any of them is
+  excluded. Before, only its last folder counted, and in a deep scan only
+  its first.
+- A deep scan reads the sessions that an older version indexed once more, to
+  store all their folders. It no longer reads excluded sessions again each
+  time, so `deep_remaining` gets to zero.
+- `cli.js run` returns an error when another worker is at work or the run
+  failed. Before, it said `ok` although nothing was indexed.
+- The worker writes its clusters in one step. Before, it could overwrite a
+  dismissal that you made at the same moment.
+- `PRIVACY.md` now names `/repeatable:status` and `/repeatable:setup` among
+  the commands that show indexed text in your Claude Code session.
+
 - The plugin carries the Tallyfy icon (`.claude-plugin/icon.png`), which the Claude
   directory uses as the listing icon.
 
