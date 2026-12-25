@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# The repo token only reads. A job that needs more says so in its own permissions block.
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
